@@ -436,6 +436,8 @@
                 <option value="Bézaves">Bézaves</option>
                 <option value="Carosse">Carosse</option>
             </select>
+            <label style="margin-top: 4px;">🗒️ Observation Feuille Doms (texte libre)</label>
+            <input type="text" id="patient-observation-doms" placeholder="Ex: Déménagement, voir fille, attente ordo...">
             
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; margin-top: 5px; border: 1px dashed #cbd5e1;">
                 <label style="font-weight: bold; color: #475569; margin-bottom: 5px; display: block;">📄 Ordonnances en cours</label>
@@ -2885,6 +2887,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             document.getElementById('patient-notes').value = id ? (p.notes || '') : '';
             document.getElementById('patient-aprevoir').checked = id ? (p.a_prevoir || false) : false;
             document.getElementById('patient-secteur').value = id ? (p.secteur || '') : '';
+            document.getElementById('patient-observation-doms').value = id ? (p.observation_doms || '') : '';
             
             try { currentAbsences = id && p.historique_absences ? JSON.parse(p.historique_absences) : []; } catch(e) { currentAbsences = []; } renderAbsences();
             try { currentOrdonnances = id && p.ordonnances ? JSON.parse(p.ordonnances) : []; } catch(e) { currentOrdonnances = []; } renderOrdonnances();
@@ -2903,7 +2906,9 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 telephone_2: document.getElementById('patient-telephone2').value, notes: document.getElementById('patient-notes').value, 
                 a_prevoir: document.getElementById('patient-aprevoir').checked, historique_absences: document.getElementById('patient-historique-absences').value,
                 ordonnances: document.getElementById('patient-ordonnances').value,
-                secteur: document.getElementById('patient-secteur').value || null
+                secteur: document.getElementById('patient-secteur').value || null,
+                observation_doms: document.getElementById('patient-observation-doms').value.trim() || null,
+
             };
             
             if (id) await supabaseClient.from('catalogue_patients').update(p).eq('id', id);
@@ -3435,6 +3440,102 @@ doc.setTextColor(0, 0, 0); currentY += 6;
         let verrouSyncDoms = false;
         let etatGlisserDoms = null;
 
+        function echapperHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function genererObsAbsencesDoms(historiqueJsonStr) {
+            if (!historiqueJsonStr) return '';
+            try {
+                const abs = JSON.parse(historiqueJsonStr);
+                if (!Array.isArray(abs) || abs.length === 0) return '';
+
+                const debutSem = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[0]) : getCleDate(new Date());
+                const finSem = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[datesSemaineEnCours.length - 1]) : debutSem;
+                const aujourdhui = getCleDate(new Date());
+
+                const pertinentes = abs.filter(a => {
+                    const finEff = a.fin || a.debut;
+                    const chevaucheSemaine = (a.debut <= finSem && finEff >= debutSem);
+                    const estEnCoursOuFutur = (finEff >= aujourdhui);
+                    return chevaucheSemaine || estEnCoursOuFutur;
+                });
+
+                if (pertinentes.length === 0) return '';
+
+                return pertinentes.map(evt => {
+                    const label = evt.type === 'Hospitalisation' ? '🏥 Hospit.' : '⛔ Absent';
+                    const bgCol = evt.type === 'Hospitalisation' ? '#dc2626' : '#64748b';
+                    const d = evt.debut ? ` du ${evt.debut.split('-').reverse().join('/')}` : '';
+                    const f = evt.fin ? ` au ${evt.fin.split('-').reverse().join('/')}` : '';
+                    return `<span style="display:inline-block; font-size:0.68rem; background:${bgCol}; color:white; padding:1px 5px; border-radius:4px; font-weight:bold; margin-right:4px; margin-bottom:2px;">${label}${d}${f}</span>`;
+                }).join('');
+            } catch (e) { return ''; }
+        }
+
+        function editerObservationDoms(td, patientId) {
+            if (td.querySelector('input')) return;
+            const patient = cataloguePatients.find(p => String(p.id) === String(patientId));
+            if (!patient) return;
+
+            const valeurActuelle = patient.observation_doms || '';
+            td.innerHTML = '';
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = valeurActuelle;
+            input.placeholder = 'Observation libre...';
+            input.style.cssText = 'width:100%; box-sizing:border-box; padding:3px 5px; font-size:0.75rem; border:1px solid var(--primary); border-radius:4px; background:#fff; color:#0f172a; font-weight:normal;';
+
+            input.addEventListener('click', e => e.stopPropagation());
+            input.addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    input.blur();
+                } else if (e.key === 'Escape') {
+                    input.dataset.annule = '1';
+                    input.blur();
+                }
+            });
+            input.addEventListener('blur', () => {
+                if (input.dataset.annule === '1') {
+                    afficherFeuilleDoms();
+                } else {
+                    sauvegarderObservationDoms(patientId, input.value.trim());
+                }
+            });
+
+            td.appendChild(input);
+            input.focus();
+            input.select();
+        }
+
+        async function sauvegarderObservationDoms(patientId, nouvelleObs) {
+            const patient = cataloguePatients.find(p => String(p.id) === String(patientId));
+            if (!patient) return;
+
+            const valeurPropre = nouvelleObs || null;
+            if ((patient.observation_doms || null) === valeurPropre) {
+                afficherFeuilleDoms();
+                return;
+            }
+
+            patient.observation_doms = valeurPropre;
+            afficherFeuilleDoms();
+
+            if (initialiserSupabase()) {
+                verrouSyncDoms = true;
+                try {
+                    await supabaseClient.from('catalogue_patients')
+                        .update({ observation_doms: valeurPropre })
+                        .eq('id', patientId);
+                } finally {
+                    setTimeout(() => { verrouSyncDoms = false; }, 1000);
+                }
+            }
+        }
+
         function afficherFeuilleDoms() {
             const labelSem = document.getElementById('label-semaine-doms');
             if (labelSem && datesSemaineEnCours.length === 5) {
@@ -3479,8 +3580,12 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 } else {
                     patientsSecteur.forEach((p, idx) => {
                         const isTla = p.a_facturer_tla ? 'checked' : '';
-                        const badgeAbs = genererBadgeAbsenceGlobalHtml(p.historique_absences);
-                        const obsTexte = `${p.adresse || ''}${p.telephone ? ' (' + p.telephone + ')' : ''}${p.notes ? ' — ' + p.notes : ''}`;
+                        const obsAbsencesHtml = genererObsAbsencesDoms(p.historique_absences);
+                        const obsLibreHtml = p.observation_doms
+                            ? `<span style="color:#0f172a;">${echapperHtml(p.observation_doms)}</span> <span style="opacity:0.45; font-size:0.65rem;">✏️</span>`
+                            : (obsAbsencesHtml
+                                ? `<span style="opacity:0.45; font-size:0.65rem;">✏️</span>`
+                                : `<span style="color:#94a3b8; font-style:italic; font-size:0.68rem;">+ obs...</span>`);
 
                         const controlesOrdre = modeOrdreDomsActif ? `
                             <span style="display:inline-flex; gap:2px; margin-right:4px;">
@@ -3517,10 +3622,9 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                                     <span class="doms-drag-handle" onpointerdown="demarrerGlisserPatient(event, '${p.id}')" title="Maintenir et glisser pour déplacer">⋮⋮</span>
                                     ${controlesOrdre}
                                     <span style="cursor:pointer; color:var(--primary);" onclick="ouvrirFormulairePatient('${p.id}')">${p.nom}</span>
-                                    ${badgeAbs}
                                 </td>
                                 ${cellulesJours}
-                                <td style="font-size:0.72rem; color:#475569; max-width:220px;">${obsTexte}</td>
+                                <td style="font-size:0.72rem; color:#334155; max-width:220px; cursor:pointer;" onclick="editerObservationDoms(this, '${p.id}')" title="Cliquer pour ajouter ou modifier une observation">${obsAbsencesHtml}${obsLibreHtml}</td>
                             </tr>
                         `;
                     });
