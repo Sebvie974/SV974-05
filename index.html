@@ -2903,13 +2903,22 @@ doc.setTextColor(0, 0, 0); currentY += 6;
         async function sauvegarderFichePatient(garderOuvert = false) {
             const id = document.getElementById('patient-id').value; const nomInput = document.getElementById('patient-nom'); const adresseInput = document.getElementById('patient-adresse');
             if(!nomInput.value.trim() || !adresseInput.value.trim()) { alert("Le nom et l'adresse sont obligatoires."); return; }
+            
+            const secteurChoisi = document.getElementById('patient-secteur').value || null;
+            const ancienPatient = id ? cataloguePatients.find(x => String(x.id) === String(id)) : null;
+            const cleLundiActuel = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[0]) : getCleDate(new Date());
+            let domsDebut = null;
+            if (secteurChoisi) {
+                domsDebut = (ancienPatient && ancienPatient.secteur && ancienPatient.doms_debut) ? ancienPatient.doms_debut : cleLundiActuel;
+            }
 
             const p = { 
                 nom: nomInput.value.trim(), adresse: adresseInput.value.trim(), telephone: document.getElementById('patient-telephone').value, 
                 telephone_2: document.getElementById('patient-telephone2').value, notes: document.getElementById('patient-notes').value, 
                 a_prevoir: document.getElementById('patient-aprevoir').checked, historique_absences: document.getElementById('patient-historique-absences').value,
                 ordonnances: document.getElementById('patient-ordonnances').value,
-                secteur: document.getElementById('patient-secteur').value || null,
+                secteur: secteurChoisi,
+                doms_debut: domsDebut,
                 observation_doms: document.getElementById('patient-observation-doms').value.trim() || null,
 
             };
@@ -3573,7 +3582,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
 
             SECTEURS_DOMS.forEach(secteur => {
                 const patientsSecteur = cataloguePatients
-                    .filter(p => p.secteur === secteur)
+                    .filter(p => estPatientVisibleDoms(p, secteur))
                     .sort((a, b) => (a.ordre_secteur ?? 999) - (b.ordre_secteur ?? 999) || a.nom.localeCompare(b.nom));
 
                 lignesHtml += `<tr class="doms-sector-row" data-secteur="${secteur}"><td colspan="9">📍 ${secteur} (${patientsSecteur.length})</td></tr>`;
@@ -3725,7 +3734,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 const cleDateMoins7 = getCleDate(dateMoins7);
 
                 // Parcourir uniquement les patients inscrits sur la feuille de doms
-                cataloguePatients.filter(p => p.secteur).forEach(p => {
+                cataloguePatients.filter(p => estPatientVisibleDoms(p)).forEach(p => {
                     const cle = `${p.id}_${cleDate}`;
                     const kineSouhaite = grilleDomsBrouillon[cle];
                     const rdvExistant = rdvsExistants.find(r => String(r.patientId) === String(p.id));
@@ -3964,10 +3973,10 @@ doc.setTextColor(0, 0, 0); currentY += 6;
         async function retirerPatientSecteur(patientId) {
             if (!confirm("Retirer ce patient de la Feuille de Doms ? (Sa fiche patient reste conservée)")) return;
             const p = cataloguePatients.find(x => String(x.id) === String(patientId));
-            if (p) p.secteur = null;
+            if (p) { p.secteur = null; p.doms_debut = null; }
             afficherFeuilleDoms();
             if (initialiserSupabase()) {
-                await supabaseClient.from('catalogue_patients').update({ secteur: null }).eq('id', patientId);
+                await supabaseClient.from('catalogue_patients').update({ secteur: null, doms_debut: null }).eq('id', patientId);
             }
         }
 
@@ -4008,6 +4017,14 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             }).join('');
         }
 
+        function estPatientVisibleDoms(p, secteur = null) {
+            if (!p || !p.secteur) return false;
+            if (secteur && p.secteur !== secteur) return false;
+            const cleLundi = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[0]) : '';
+            if (p.doms_debut && cleLundi && cleLundi < p.doms_debut) return false;
+            return true;
+        }
+
         async function validerAjoutPatientsSecteur() {
             document.querySelectorAll('.cb-ajout-secteur').forEach(cb => {
                 if (cb.checked) selectionAjoutSecteur.add(cb.value);
@@ -4018,6 +4035,8 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             const ids = Array.from(selectionAjoutSecteur);
             if (ids.length === 0) { alert("Coche au moins un patient."); return; }
 
+            const cleLundiActuel = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[0]) : getCleDate(new Date());
+
             let maxOrdre = cataloguePatients
                 .filter(p => p.secteur === secteurChoisi)
                 .reduce((max, p) => Math.max(max, p.ordre_secteur || 0), 0);
@@ -4026,8 +4045,15 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 for (const id of ids) {
                     maxOrdre++;
                     const pat = cataloguePatients.find(p => String(p.id) === String(id));
-                    if (pat) { pat.secteur = secteurChoisi; pat.ordre_secteur = maxOrdre; }
-                    await supabaseClient.from('catalogue_patients').update({ secteur: secteurChoisi, ordre_secteur: maxOrdre }).eq('id', id);
+                    const debutDoms = (pat && pat.secteur && pat.doms_debut) ? pat.doms_debut : cleLundiActuel;
+                    if (pat) {
+                        pat.secteur = secteurChoisi;
+                        pat.ordre_secteur = maxOrdre;
+                        pat.doms_debut = debutDoms;
+                    }
+                    await supabaseClient.from('catalogue_patients')
+                        .update({ secteur: secteurChoisi, ordre_secteur: maxOrdre, doms_debut: debutDoms })
+                        .eq('id', id);
                 }
             }
             selectionAjoutSecteur.clear();
