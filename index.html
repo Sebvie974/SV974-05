@@ -137,15 +137,18 @@
         .brush-btn { padding: 6px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: bold; border: 2px solid transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: transform 0.1s; }
         .brush-btn.active { border-color: #1e293b; transform: scale(1.05); box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
         .doms-table-wrapper { overflow-x: auto; background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid #cbd5e1; max-height: 72vh; }
-        .doms-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; min-width: 650px; }
-        .doms-table th { position: sticky; top: 0; background: #1e293b; color: white; padding: 6px 4px; text-align: center; z-index: 5; border: 1px solid #334155; }
-        .doms-table td { border: 1px solid #cbd5e1; padding: 4px 6px; vertical-align: middle; }
-        .doms-sector-row td { background: #cbd5e1; color: #0f172a; font-weight: 800; font-size: 0.85rem; padding: 6px 10px; text-transform: uppercase; letter-spacing: 0.5px; }
-        .doms-day-cell { text-align: center; font-weight: bold; cursor: pointer; min-width: 44px; height: 28px; user-select: none; transition: opacity 0.15s; }
+        .doms-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; min-width: 760px; }
+        .doms-table th { position: sticky; top: 0; background: #1e293b; color: white; padding: 5px 3px; text-align: center; z-index: 5; border: 1px solid #334155; font-size: 0.74rem; }
+        .doms-table td { border: 1px solid #cbd5e1; padding: 3px 5px; vertical-align: middle; }
+        .doms-sector-row td { background: #cbd5e1; color: #0f172a; font-weight: 800; font-size: 0.82rem; padding: 5px 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .doms-patient-cell { width: 155px; max-width: 165px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .doms-day-col { width: 34px; min-width: 34px; max-width: 36px; padding: 2px 1px !important; }
+        .doms-day-cell { text-align: center; font-weight: bold; font-size: 0.7rem; cursor: pointer; width: 34px; min-width: 34px; max-width: 36px; height: 26px; padding: 2px 1px !important; user-select: none; transition: opacity 0.15s; }
         .doms-day-cell:hover { opacity: 0.8; }
         .doms-day-cell.absent-cell { background-image: repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(0,0,0,0.08) 5px, rgba(0,0,0,0.08) 10px); }
-
-        .doms-drag-handle { cursor: grab; color: #64748b; font-size: 1.1rem; padding: 2px 6px 2px 2px; touch-action: none; user-select: none; display: inline-flex; align-items: center; }
+        .doms-contact-cell { min-width: 165px; max-width: 215px; font-size: 0.72rem; line-height: 1.25; color: #334155; }
+        .doms-obs-cell { min-width: 220px; width: auto; font-size: 0.74rem; color: #334155; cursor: pointer; }
+        .doms-drag-handle { cursor: grab; color: #64748b; font-size: 1rem; padding: 2px 4px 2px 0; touch-action: none; user-select: none; display: inline-flex; align-items: center; }
         .doms-drag-handle:active { cursor: grabbing; color: var(--primary); }
         .doms-patient-row.dragging { opacity: 0.45; background: #e0f2fe !important; }
         .doms-drop-before td { border-top: 3px solid var(--primary) !important; }
@@ -3557,13 +3560,13 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 conteneurPinceaux.innerHTML = htmlPinceaux;
             }
 
-            // 2. Construction du tableau des 4 secteurs
+            // 2. Construction du tableau des 4 secteurs (9 colonnes)
             const conteneur = document.getElementById('view-doms');
             if (!conteneur) return;
 
             const entetesJours = datesSemaineEnCours.map(d => {
                 const jNom = nomsJours[d.getDay() === 0 ? 4 : d.getDay() - 1].substring(0, 3).toUpperCase();
-                return `<th>${jNom}<br><span style="font-size:0.65rem; font-weight:normal;">${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}</span></th>`;
+                return `<th class="doms-day-col">${jNom}<br><span style="font-size:0.6rem; font-weight:normal;">${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}</span></th>`;
             }).join('');
 
             let lignesHtml = '';
@@ -3573,10 +3576,10 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     .filter(p => p.secteur === secteur)
                     .sort((a, b) => (a.ordre_secteur ?? 999) - (b.ordre_secteur ?? 999) || a.nom.localeCompare(b.nom));
 
-                lignesHtml += `<tr class="doms-sector-row" data-secteur="${secteur}"><td colspan="8">📍 ${secteur} (${patientsSecteur.length})</td></tr>`;
+                lignesHtml += `<tr class="doms-sector-row" data-secteur="${secteur}"><td colspan="9">📍 ${secteur} (${patientsSecteur.length})</td></tr>`;
 
                 if (patientsSecteur.length === 0) {
-                    lignesHtml += `<tr><td colspan="8" style="text-align:center; color:var(--neutral); font-style:italic; padding:8px;">Aucun patient dans ce secteur (clique sur "➕ Patients" ou glisse un patient ici)</td></tr>`;
+                    lignesHtml += `<tr><td colspan="9" style="text-align:center; color:var(--neutral); font-style:italic; padding:8px;">Aucun patient dans ce secteur (clique sur "➕ Patients" ou glisse un patient ici)</td></tr>`;
                 } else {
                     patientsSecteur.forEach((p, idx) => {
                         const isTla = p.a_facturer_tla ? 'checked' : '';
@@ -3587,8 +3590,18 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                                 ? `<span style="opacity:0.45; font-size:0.65rem;">✏️</span>`
                                 : `<span style="color:#94a3b8; font-style:italic; font-size:0.68rem;">+ obs...</span>`);
 
+                        // Colonne Adresse / Téléphones
+                        const adresseHtml = p.adresse
+                            ? `<div><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.adresse)}" target="_blank" style="color:#334155; text-decoration:none;" title="Ouvrir dans Maps">📍 ${echapperHtml(p.adresse)}</a></div>`
+                            : '';
+                        let telsArr = [];
+                        if (p.telephone) telsArr.push(`<a href="tel:${p.telephone}" style="color:var(--primary); text-decoration:none; font-weight:600;">📞 ${echapperHtml(p.telephone)}</a>`);
+                        if (p.telephone_2) telsArr.push(`<a href="tel:${p.telephone_2}" style="color:var(--primary); text-decoration:none; font-weight:600;">${echapperHtml(p.telephone_2)}</a>`);
+                        const telsHtml = telsArr.length > 0 ? `<div style="margin-top:1px;">${telsArr.join(' / ')}</div>` : '';
+                        const contactHtml = (adresseHtml || telsHtml) ? `${adresseHtml}${telsHtml}` : '<span style="color:#94a3b8;">-</span>';
+
                         const controlesOrdre = modeOrdreDomsActif ? `
-                            <span style="display:inline-flex; gap:2px; margin-right:4px;">
+                            <span style="display:inline-flex; gap:2px; margin-right:3px;">
                                 <button type="button" class="btn-reorder" onclick="deplacerPatientSecteur('${p.id}', -1)" ${idx === 0 ? 'disabled' : ''}>🔼</button>
                                 <button type="button" class="btn-reorder" onclick="deplacerPatientSecteur('${p.id}', 1)" ${idx === patientsSecteur.length - 1 ? 'disabled' : ''}>🔽</button>
                                 <button type="button" class="btn-icon" style="color:var(--danger); font-size:0.75rem;" onclick="retirerPatientSecteur('${p.id}')" title="Retirer de la feuille">✖️</button>
@@ -3609,7 +3622,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                             if (kineAttribue) {
                                 const col = getCouleurKine(kineAttribue);
                                 styleCell = `background:${col.bg}; color:${col.text};`;
-                                contenuCell = `${getInitialesKine(kineAttribue)} ${iconeEtat}`;
+                                contenuCell = `${getInitialesKine(kineAttribue)}${iconeEtat ? ' ' + iconeEtat : ''}`;
                             }
 
                             return `<td class="doms-day-cell ${estAbsent ? 'absent-cell' : ''}" style="${styleCell}" onclick="clicCelluleDoms('${p.id}', '${cleDate}', ${estFige ? 'true' : 'false'})">${contenuCell}</td>`;
@@ -3617,14 +3630,15 @@ doc.setTextColor(0, 0, 0); currentY += 6;
 
                         lignesHtml += `
                             <tr class="doms-patient-row" data-patient-id="${p.id}" data-secteur="${secteur}">
-                                <td style="text-align:center;"><input type="checkbox" ${isTla} onchange="changerStatutGestionTla('${p.id}', this.checked)" style="width:15px; height:15px; cursor:pointer;"></td>
-                                <td style="font-weight:bold; white-space:nowrap;">
+                                <td style="text-align:center; width:28px; padding:2px;"><input type="checkbox" ${isTla} onchange="changerStatutGestionTla('${p.id}', this.checked)" style="width:14px; height:14px; cursor:pointer; margin:0;"></td>
+                                <td class="doms-patient-cell" title="${echapperHtml(p.nom)}">
                                     <span class="doms-drag-handle" onpointerdown="demarrerGlisserPatient(event, '${p.id}')" title="Maintenir et glisser pour déplacer">⋮⋮</span>
                                     ${controlesOrdre}
-                                    <span style="cursor:pointer; color:var(--primary);" onclick="ouvrirFormulairePatient('${p.id}')">${p.nom}</span>
+                                    <span style="cursor:pointer; color:var(--primary);" onclick="ouvrirFormulairePatient('${p.id}')">${echapperHtml(p.nom)}</span>
                                 </td>
                                 ${cellulesJours}
-                                <td style="font-size:0.72rem; color:#334155; max-width:220px; cursor:pointer;" onclick="editerObservationDoms(this, '${p.id}')" title="Cliquer pour ajouter ou modifier une observation">${obsAbsencesHtml}${obsLibreHtml}</td>
+                                <td class="doms-contact-cell">${contactHtml}</td>
+                                <td class="doms-obs-cell" onclick="editerObservationDoms(this, '${p.id}')" title="Cliquer pour ajouter ou modifier une observation">${obsAbsencesHtml}${obsLibreHtml}</td>
                             </tr>
                         `;
                     });
@@ -3636,10 +3650,11 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     <table class="doms-table">
                         <thead>
                             <tr>
-                                <th style="width:32px;">TLA</th>
-                                <th style="text-align:left; padding-left:8px;">PATIENTS</th>
+                                <th style="width:28px;">TLA</th>
+                                <th style="text-align:left; padding-left:6px; width:155px; max-width:165px;">PATIENTS</th>
                                 ${entetesJours}
-                                <th style="text-align:left; padding-left:8px;">OBSERVATIONS</th>
+                                <th style="text-align:left; padding-left:6px;">ADRESSE / TÉL.</th>
+                                <th style="text-align:left; padding-left:6px;">OBSERVATIONS</th>
                             </tr>
                         </thead>
                         <tbody>${lignesHtml}</tbody>
