@@ -144,6 +144,12 @@
         .doms-day-cell { text-align: center; font-weight: bold; cursor: pointer; min-width: 44px; height: 28px; user-select: none; transition: opacity 0.15s; }
         .doms-day-cell:hover { opacity: 0.8; }
         .doms-day-cell.absent-cell { background-image: repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(0,0,0,0.08) 5px, rgba(0,0,0,0.08) 10px); }
+
+        .doms-drag-handle { cursor: grab; color: #64748b; font-size: 1.1rem; padding: 2px 6px 2px 2px; touch-action: none; user-select: none; display: inline-flex; align-items: center; }
+        .doms-drag-handle:active { cursor: grabbing; color: var(--primary); }
+        .doms-patient-row.dragging { opacity: 0.45; background: #e0f2fe !important; }
+        .doms-drop-before td { border-top: 3px solid var(--primary) !important; }
+        .doms-drop-after td { border-bottom: 3px solid var(--primary) !important; }
     </style>
 </head>
 <body>
@@ -966,7 +972,9 @@ const SUPABASE_URL = "https://fzlyucjfbjvbodqykihf.supabase.co";
                 localStorage.setItem('cache_plannings', JSON.stringify(r.data || []));
                 localStorage.setItem('cache_notes', JSON.stringify(n.data || []));
 
-                cataloguePatients = p.data || [];
+                if (!verrouSyncDoms) {
+                    cataloguePatients = p.data || [];
+                }
                 notesCabinet = n.data || [];
                 
                 planningsParDate = {};
@@ -3424,6 +3432,9 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             afficherFeuilleDoms();
         }
 
+        let verrouSyncDoms = false;
+        let etatGlisserDoms = null;
+
         function afficherFeuilleDoms() {
             const labelSem = document.getElementById('label-semaine-doms');
             if (labelSem && datesSemaineEnCours.length === 5) {
@@ -3459,12 +3470,12 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             SECTEURS_DOMS.forEach(secteur => {
                 const patientsSecteur = cataloguePatients
                     .filter(p => p.secteur === secteur)
-                    .sort((a, b) => (a.ordre_secteur || 999) - (b.ordre_secteur || 999) || a.nom.localeCompare(b.nom));
+                    .sort((a, b) => (a.ordre_secteur ?? 999) - (b.ordre_secteur ?? 999) || a.nom.localeCompare(b.nom));
 
-                lignesHtml += `<tr class="doms-sector-row"><td colspan="8">📍 ${secteur} (${patientsSecteur.length})</td></tr>`;
+                lignesHtml += `<tr class="doms-sector-row" data-secteur="${secteur}"><td colspan="8">📍 ${secteur} (${patientsSecteur.length})</td></tr>`;
 
                 if (patientsSecteur.length === 0) {
-                    lignesHtml += `<tr><td colspan="8" style="text-align:center; color:var(--neutral); font-style:italic; padding:8px;">Aucun patient dans ce secteur (clique sur "➕ Patients")</td></tr>`;
+                    lignesHtml += `<tr><td colspan="8" style="text-align:center; color:var(--neutral); font-style:italic; padding:8px;">Aucun patient dans ce secteur (clique sur "➕ Patients" ou glisse un patient ici)</td></tr>`;
                 } else {
                     patientsSecteur.forEach((p, idx) => {
                         const isTla = p.a_facturer_tla ? 'checked' : '';
@@ -3484,9 +3495,8 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                             const kineAttribue = grilleDomsBrouillon[cleCellule];
                             const estAbsent = estPatientAbsentA(cleDate, p.historique_absences);
 
-                            // Vérifier si déjà pointé/verrouillé dans le vrai planning
                             const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(p.id));
-                            const estFigé = rdvReel && (rdvReel.verrouille || rdvReel.statut === 'vu' || rdvReel.statut === 'non-vu');
+                            const estFige = rdvReel && (rdvReel.verrouille || rdvReel.statut === 'vu' || rdvReel.statut === 'non-vu');
                             const iconeEtat = rdvReel ? (rdvReel.statut === 'vu' ? '✅' : (rdvReel.statut === 'non-vu' ? '❌' : (rdvReel.verrouille ? '🔒' : ''))) : '';
 
                             let styleCell = '';
@@ -3497,13 +3507,14 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                                 contenuCell = `${getInitialesKine(kineAttribue)} ${iconeEtat}`;
                             }
 
-                            return `<td class="doms-day-cell ${estAbsent ? 'absent-cell' : ''}" style="${styleCell}" onclick="clicCelluleDoms('${p.id}', '${cleDate}', ${estFigé ? 'true' : 'false'})">${contenuCell}</td>`;
+                            return `<td class="doms-day-cell ${estAbsent ? 'absent-cell' : ''}" style="${styleCell}" onclick="clicCelluleDoms('${p.id}', '${cleDate}', ${estFige ? 'true' : 'false'})">${contenuCell}</td>`;
                         }).join('');
 
                         lignesHtml += `
-                            <tr>
+                            <tr class="doms-patient-row" data-patient-id="${p.id}" data-secteur="${secteur}">
                                 <td style="text-align:center;"><input type="checkbox" ${isTla} onchange="changerStatutGestionTla('${p.id}', this.checked)" style="width:15px; height:15px; cursor:pointer;"></td>
                                 <td style="font-weight:bold; white-space:nowrap;">
+                                    <span class="doms-drag-handle" onpointerdown="demarrerGlisserPatient(event, '${p.id}')" title="Maintenir et glisser pour déplacer">⋮⋮</span>
                                     ${controlesOrdre}
                                     <span style="cursor:pointer; color:var(--primary);" onclick="ouvrirFormulairePatient('${p.id}')">${p.nom}</span>
                                     ${badgeAbs}
@@ -3517,7 +3528,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             });
 
             conteneur.innerHTML = `
-                <div class="doms-table-wrapper">
+                <div class="doms-table-wrapper" id="doms-table-wrapper">
                     <table class="doms-table">
                         <thead>
                             <tr>
@@ -3658,13 +3669,155 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             }
         }
 
+        function demarrerGlisserPatient(e, patientId) {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+
+            const row = e.currentTarget.closest('tr.doms-patient-row');
+            if (!row) return;
+
+            etatGlisserDoms = {
+                patientId: String(patientId),
+                row: row,
+                targetPatientId: null,
+                targetSecteur: null,
+                position: null
+            };
+
+            row.classList.add('dragging');
+            window.addEventListener('pointermove', gererMouvementGlisserDoms, { passive: false });
+            window.addEventListener('pointerup', terminerGlisserDoms);
+            window.addEventListener('pointercancel', terminerGlisserDoms);
+        }
+
+        function gererMouvementGlisserDoms(e) {
+            if (!etatGlisserDoms) return;
+            e.preventDefault();
+
+            // Défilement automatique si on approche du haut ou du bas du tableau
+            const wrapper = document.getElementById('doms-table-wrapper');
+            if (wrapper) {
+                const wRect = wrapper.getBoundingClientRect();
+                if (e.clientY < wRect.top + 45) wrapper.scrollTop -= 12;
+                else if (e.clientY > wRect.bottom - 45) wrapper.scrollTop += 12;
+            }
+
+            document.querySelectorAll('#view-doms tr').forEach(tr => {
+                tr.classList.remove('doms-drop-before', 'doms-drop-after');
+            });
+
+            etatGlisserDoms.targetPatientId = null;
+            etatGlisserDoms.targetSecteur = null;
+            etatGlisserDoms.position = null;
+
+            const lignes = document.querySelectorAll('#view-doms tr.doms-patient-row, #view-doms tr.doms-sector-row');
+            for (const tr of lignes) {
+                const rect = tr.getBoundingClientRect();
+                if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                    if (tr.classList.contains('doms-sector-row')) {
+                        tr.classList.add('doms-drop-after');
+                        etatGlisserDoms.targetSecteur = tr.dataset.secteur;
+                        etatGlisserDoms.position = 'top';
+                    } else if (tr.dataset.patientId !== etatGlisserDoms.patientId) {
+                        const pos = e.clientY < (rect.top + rect.height / 2) ? 'before' : 'after';
+                        tr.classList.add(pos === 'before' ? 'doms-drop-before' : 'doms-drop-after');
+                        etatGlisserDoms.targetPatientId = tr.dataset.patientId;
+                        etatGlisserDoms.targetSecteur = tr.dataset.secteur;
+                        etatGlisserDoms.position = pos;
+                    }
+                    break;
+                }
+            }
+        }
+
+        async function terminerGlisserDoms() {
+            window.removeEventListener('pointermove', gererMouvementGlisserDoms);
+            window.removeEventListener('pointerup', terminerGlisserDoms);
+            window.removeEventListener('pointercancel', terminerGlisserDoms);
+
+            document.querySelectorAll('#view-doms tr').forEach(tr => {
+                tr.classList.remove('dragging', 'doms-drop-before', 'doms-drop-after');
+            });
+
+            const glissement = etatGlisserDoms;
+            etatGlisserDoms = null;
+
+            if (!glissement || !glissement.targetSecteur) return;
+            await appliquerDeplacementGlisserDoms(
+                glissement.patientId,
+                glissement.targetSecteur,
+                glissement.targetPatientId,
+                glissement.position
+            );
+        }
+
+        async function appliquerDeplacementGlisserDoms(sourceId, targetSecteur, targetPatientId, position) {
+            const patient = cataloguePatients.find(p => String(p.id) === String(sourceId));
+            if (!patient) return;
+
+            const ancienSecteur = patient.secteur;
+            patient.secteur = targetSecteur;
+
+            // 1. Réorganiser le secteur cible
+            const listeCible = cataloguePatients
+                .filter(p => p.secteur === targetSecteur && String(p.id) !== String(sourceId))
+                .sort((a, b) => (a.ordre_secteur ?? 999) - (b.ordre_secteur ?? 999) || a.nom.localeCompare(b.nom));
+
+            if (position === 'top' || !targetPatientId) {
+                listeCible.unshift(patient);
+            } else {
+                const idxCible = listeCible.findIndex(p => String(p.id) === String(targetPatientId));
+                if (idxCible < 0) listeCible.push(patient);
+                else listeCible.splice(position === 'before' ? idxCible : idxCible + 1, 0, patient);
+            }
+
+            const aSauvegarder = [];
+            listeCible.forEach((p, i) => {
+                const nouvelOrdre = i + 1;
+                if (p.ordre_secteur !== nouvelOrdre || String(p.id) === String(sourceId)) {
+                    p.ordre_secteur = nouvelOrdre;
+                    aSauvegarder.push({ id: p.id, secteur: targetSecteur, ordre_secteur: nouvelOrdre });
+                }
+            });
+
+            // 2. Si changement de secteur, renuméroter proprement l'ancien secteur
+            if (ancienSecteur && ancienSecteur !== targetSecteur) {
+                const listeAncienne = cataloguePatients
+                    .filter(p => p.secteur === ancienSecteur)
+                    .sort((a, b) => (a.ordre_secteur ?? 999) - (b.ordre_secteur ?? 999) || a.nom.localeCompare(b.nom));
+                listeAncienne.forEach((p, i) => {
+                    const nouvelOrdre = i + 1;
+                    if (p.ordre_secteur !== nouvelOrdre) {
+                        p.ordre_secteur = nouvelOrdre;
+                        aSauvegarder.push({ id: p.id, secteur: ancienSecteur, ordre_secteur: nouvelOrdre });
+                    }
+                });
+            }
+
+            afficherFeuilleDoms();
+
+            if (initialiserSupabase() && aSauvegarder.length > 0) {
+                verrouSyncDoms = true;
+                try {
+                    await Promise.all(aSauvegarder.map(item =>
+                        supabaseClient.from('catalogue_patients')
+                            .update({ secteur: item.secteur, ordre_secteur: item.ordre_secteur })
+                            .eq('id', item.id)
+                    ));
+                } finally {
+                    setTimeout(() => { verrouSyncDoms = false; }, 1000);
+                }
+            }
+        }
+
         async function deplacerPatientSecteur(patientId, direction) {
             const patient = cataloguePatients.find(p => String(p.id) === String(patientId));
             if (!patient || !patient.secteur) return;
 
             const listeSecteur = cataloguePatients
                 .filter(p => p.secteur === patient.secteur)
-                .sort((a, b) => (a.ordre_secteur || 999) - (b.ordre_secteur || 999) || a.nom.localeCompare(b.nom));
+                .sort((a, b) => (a.ordre_secteur ?? 999) - (b.ordre_secteur ?? 999) || a.nom.localeCompare(b.nom));
 
             const idx = listeSecteur.findIndex(p => String(p.id) === String(patientId));
             const cibleIdx = idx + direction;
@@ -3678,9 +3831,14 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             afficherFeuilleDoms();
 
             if (initialiserSupabase()) {
-                await Promise.all(listeSecteur.map(p =>
-                    supabaseClient.from('catalogue_patients').update({ ordre_secteur: p.ordre_secteur }).eq('id', p.id)
-                ));
+                verrouSyncDoms = true;
+                try {
+                    await Promise.all(listeSecteur.map(p =>
+                        supabaseClient.from('catalogue_patients').update({ ordre_secteur: p.ordre_secteur }).eq('id', p.id)
+                    ));
+                } finally {
+                    setTimeout(() => { verrouSyncDoms = false; }, 1000);
+                }
             }
         }
 
