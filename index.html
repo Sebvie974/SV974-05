@@ -4253,11 +4253,11 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                                 const col = getCouleurKine(kineAttribue);
                                 let iconeValidation = '';
                                 if (rdvReel) {
-                                    if (rdvReel.statut === 'vu') iconeValidation = ' ✅';
-                                    else if (rdvReel.statut === 'non-vu') iconeValidation = ' ❌';
-                                    else if (rdvReel.verrouille) iconeValidation = ' 🔒';
+                                    if (rdvReel.statut === 'vu') iconeValidation = '<br><span style="font-size:6pt; line-height:1;">✅</span>';
+                                    else if (rdvReel.statut === 'non-vu') iconeValidation = '<br><span style="font-size:6pt; line-height:1;">❌</span>';
+                                    else if (rdvReel.verrouille) iconeValidation = '<br><span style="font-size:6pt; line-height:1;">🔒</span>';
                                 }
-                                return `<td style="text-align:center; font-weight:bold; font-size:6.5pt; background:${col.bg}; color:${col.text};">${getInitialesKine(kineAttribue)}${iconeValidation}</td>`;
+                                return `<td style="text-align:center; font-weight:bold; font-size:6.5pt; line-height:1.15; background:${col.bg}; color:${col.text};">${getInitialesKine(kineAttribue)}${iconeValidation}</td>`;
                             }
                             return `<td></td>`;
                         }).join('');
@@ -4302,10 +4302,6 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             `;
 
             document.getElementById('modal-apercu-doms').style.display = 'flex';
-        }
-
-        function fermerApercuA4Doms() {
-            document.getElementById('modal-apercu-doms').style.display = 'none';
         }
 
         function exporterFeuilleDomsPdf() {
@@ -4437,14 +4433,18 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                                     else if (rdvReel.statut === 'non-vu') statutVal = 'non-vu';
                                     else if (rdvReel.verrouille) statutVal = 'verrouille';
                                 }
+                                const texteCellule = statutVal
+                                    ? `${getInitialesKine(kineAttribue)}\n `
+                                    : getInitialesKine(kineAttribue);
+
                                 return {
-                                    content: getInitialesKine(kineAttribue),
+                                    content: texteCellule,
                                     _statutVal: statutVal,
                                     styles: {
                                         fillColor: hexVersRgb(col.bg),
                                         textColor: hexVersRgb(col.text),
                                         fontStyle: 'bold',
-                                        halign: statutVal ? 'left' : 'center',
+                                        halign: 'center',
                                         fontSize: 6.5
                                     }
                                 };
@@ -4504,8 +4504,8 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 didDrawCell: function(data) {
                     if (data.section === 'body' && data.cell.raw && data.cell.raw._statutVal) {
                         const st = data.cell.raw._statutVal;
-                        const cx = data.cell.x + data.cell.width - 2.2;
-                        const cy = data.cell.y + (data.cell.height / 2);
+                        const cx = data.cell.x + (data.cell.width / 2);
+                        const cy = data.cell.y + data.cell.height - 1.7;
 
                         if (st === 'vu') {
                             doc.setDrawColor(21, 128, 61);
@@ -4521,7 +4521,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                             doc.setDrawColor(51, 65, 85);
                             doc.setFillColor(51, 65, 85);
                             doc.setLineWidth(0.35);
-                            doc.rect(cx - 0.8, cy - 0.1, 1.6, 1.2, 'F');
+                            doc.rect(cx - 0.8, cy - 0.1, 1.6, 1.1, 'F');
                             doc.line(cx - 0.5, cy - 0.1, cx - 0.5, cy - 0.7);
                             doc.line(cx - 0.5, cy - 0.7, cx + 0.5, cy - 0.7);
                             doc.line(cx + 0.5, cy - 0.7, cx + 0.5, cy - 0.1);
@@ -4534,6 +4534,9 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             doc.save(`Feuille_Doms_${cleLundi}.pdf`);
         }
 
+        function fermerApercuA4Doms() {
+            document.getElementById('modal-apercu-doms').style.display = 'none';
+        }
     </script>
 
 </body>
