@@ -153,6 +153,20 @@
         .doms-patient-row.dragging { opacity: 0.45; background: #e0f2fe !important; }
         .doms-drop-before td { border-top: 3px solid var(--primary) !important; }
         .doms-drop-after td { border-bottom: 3px solid var(--primary) !important; }
+
+        /* --- PRÉVISUALISATION FEUILLE DE DOMS A4 --- */
+        .a4-viewer-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(30, 41, 59, 0.92); z-index: 2500; flex-direction: column; }
+        .a4-viewer-bar { background: #0f172a; color: white; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+        .a4-viewer-scroll { flex: 1; overflow: auto; padding: 16px; display: flex; justify-content: center; align-items: flex-start; }
+        .feuille-a4-page { width: 210mm; min-height: 297mm; background: #ffffff; color: #0f172a; padding: 9mm 7mm; box-shadow: 0 8px 25px rgba(0,0,0,0.5); box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; flex-shrink: 0; }
+        .a4-header-top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f172a; padding-bottom: 4px; margin-bottom: 5px; }
+        .a4-legende-kines { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 7.5pt; }
+        .a4-legende-item { display: inline-flex; align-items: center; gap: 4px; }
+        .a4-legende-pastille { display: inline-block; width: 12px; height: 12px; border: 1px solid #64748b; border-radius: 2px; }
+        .a4-table { width: 100%; border-collapse: collapse; font-size: 7.5pt; table-layout: fixed; }
+        .a4-table th { background: #e2e8f0; color: #0f172a; border: 1px solid #475569; padding: 3px 2px; font-weight: bold; text-align: center; font-size: 7.2pt; }
+        .a4-table td { border: 1px solid #64748b; padding: 2.5px 3px; vertical-align: middle; word-wrap: break-word; }
+        .a4-sector-banner td { background: #cbd5e1; color: #0f172a; font-weight: bold; font-size: 8pt; padding: 3px 5px; text-transform: uppercase; letter-spacing: 0.4px; }
     </style>
 </head>
 <body>
@@ -286,6 +300,7 @@
                     <button class="btn-secondary" style="flex:1; padding:8px; font-size:0.75rem; background:#475569;" onclick="copierSemainePrecedenteDoms()" title="Reprendre la répartition de la semaine dernière">📋 Copier Sem. Préc.</button>
                     <button class="btn-purple" style="padding:8px; font-size:0.75rem;" onclick="ouvrirAjoutSecteurModal()">➕ Patients</button>
                     <button class="btn-secondary" id="btn-mode-ordre-doms" style="padding:8px; font-size:0.75rem;" onclick="basculerModeOrdreDoms()">↕️ Ordre</button>
+                    <button class="btn-primary" style="padding:8px 10px; font-size:0.75rem; background:#0284c7;" onclick="ouvrirApercuA4Doms()">🖨️ Aperçu A4 / PDF</button>
                 </div>
             </div>
 
@@ -555,6 +570,20 @@
                 <button class="btn-success" style="flex: 1;" onclick="validerAjoutPatientsSecteur()">Ajouter la sélection ✅</button>
                 <button class="btn-secondary" onclick="fermerModal('modal-ajout-secteur')">Fermer</button>
             </div>
+        </div>
+    </div>
+
+    <!-- FENÊTRE DE PRÉVISUALISATION FORMAT A4 & EXPORT PDF -->
+    <div id="modal-apercu-doms" class="a4-viewer-overlay">
+        <div class="a4-viewer-bar">
+            <span style="font-weight:bold; font-size:0.95rem;">🖨️ Prévisualisation Feuille de Doms (Format A4)</span>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="btn-success" style="padding:8px 14px; font-size:0.85rem;" onclick="exporterFeuilleDomsPdf()">📄 Télécharger le PDF</button>
+                <button type="button" class="btn-secondary" style="padding:8px 12px; font-size:0.85rem;" onclick="fermerApercuA4Doms()">Fermer ❌</button>
+            </div>
+        </div>
+        <div class="a4-viewer-scroll">
+            <div id="conteneur-page-a4-doms" class="feuille-a4-page"></div>
         </div>
     </div>
 
@@ -4113,6 +4142,303 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             selectionAjoutSecteur.clear();
             fermerModal('modal-ajout-secteur');
             afficherFeuilleDoms();
+        }
+
+        // =========================================================================
+        // PRÉVISUALISATION A4 & EXPORT PDF DE LA FEUILLE DE DOMS
+        // =========================================================================
+
+        function hexVersRgb(hex) {
+            if (!hex || !hex.startsWith('#')) return [255, 255, 255];
+            const clean = hex.replace('#', '');
+            const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+            const num = parseInt(full, 16);
+            return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+        }
+
+        function genererTexteObsA4Doms(patient) {
+            let morceaux = [];
+
+            if (patient.historique_absences) {
+                try {
+                    const abs = JSON.parse(patient.historique_absences);
+                    if (Array.isArray(abs) && abs.length > 0) {
+                        const debutSem = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[0]) : getCleDate(new Date());
+                        const finSem = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[datesSemaineEnCours.length - 1]) : debutSem;
+                        const aujourdhui = getCleDate(new Date());
+
+                        abs.filter(a => {
+                            const finEff = a.fin || a.debut;
+                            return (a.debut <= finSem && finEff >= debutSem) || (finEff >= aujourdhui);
+                        }).forEach(evt => {
+                            const prefixe = evt.type === 'Hospitalisation' ? 'Hospit.' : 'Absent';
+                            const d = evt.debut ? ` du ${evt.debut.split('-').reverse().join('/')}` : '';
+                            const f = evt.fin ? ` au ${evt.fin.split('-').reverse().join('/')}` : '';
+                            morceaux.push(`${prefixe}${d}${f}`);
+                        });
+                    }
+                } catch (e) {}
+            }
+
+            if (patient.observation_doms && patient.observation_doms.trim() !== '') {
+                morceaux.push(patient.observation_doms.trim());
+            }
+
+            return morceaux.join(' | ');
+        }
+
+        function ouvrirApercuA4Doms() {
+            const conteneur = document.getElementById('conteneur-page-a4-doms');
+            if (!conteneur || datesSemaineEnCours.length < 5) return;
+
+            const dateDeb = datesSemaineEnCours[0].toLocaleDateString('fr-FR');
+            const dateFin = datesSemaineEnCours[4].toLocaleDateString('fr-FR');
+
+            const praticiens = listeUtilisateursComplets.filter(u => (u.role === 'kine' || u.role === 'remplacant') && u.actif !== false);
+            const legendeHtml = praticiens.map(u => {
+                const col = getCouleurKine(u.nom);
+                return `<span class="a4-legende-item"><span class="a4-legende-pastille" style="background:${col.bg};"></span><b>${getInitialesKine(u.nom)}</b> = ${echapperHtml(u.nom)}</span>`;
+            }).join('');
+
+            const entetesJours = datesSemaineEnCours.map(d => {
+                const jNom = nomsJours[d.getDay() === 0 ? 4 : d.getDay() - 1].substring(0, 3).toUpperCase();
+                return `<th style="width:9.5mm;">${jNom}<br><span style="font-size:6pt; font-weight:normal;">${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}</span></th>`;
+            }).join('');
+
+            let corpsTableHtml = '';
+
+            SECTEURS_DOMS.forEach(secteur => {
+                const patientsSecteur = cataloguePatients
+                    .filter(p => estPatientVisibleDoms(p, secteur))
+                    .sort((a, b) => (a.ordre_secteur ?? 999) - (b.ordre_secteur ?? 999) || a.nom.localeCompare(b.nom));
+
+                corpsTableHtml += `<tr class="a4-sector-banner"><td colspan="9">${echapperHtml(secteur)} (${patientsSecteur.length})</td></tr>`;
+
+                if (patientsSecteur.length === 0) {
+                    corpsTableHtml += `<tr><td colspan="9" style="text-align:center; color:#64748b; font-style:italic;">Aucun patient</td></tr>`;
+                } else {
+                    patientsSecteur.forEach(p => {
+                        const tlaTxt = p.a_facturer_tla ? '✗' : '';
+                        const cellulesJours = datesSemaineEnCours.map(d => {
+                            const cleDate = getCleDate(d);
+                            const kineAttribue = grilleDomsBrouillon[`${p.id}_${cleDate}`];
+                            if (kineAttribue) {
+                                const col = getCouleurKine(kineAttribue);
+                                return `<td style="text-align:center; font-weight:bold; font-size:6.8pt; background:${col.bg}; color:${col.text};">${getInitialesKine(kineAttribue)}</td>`;
+                            }
+                            return `<td></td>`;
+                        }).join('');
+
+                        let contactTxt = p.adresse ? echapperHtml(p.adresse) : '';
+                        let tels = [p.telephone, p.telephone_2].filter(Boolean).map(t => echapperHtml(t));
+                        if (tels.length > 0) contactTxt += (contactTxt ? ' ' : '') + `(${tels.join(' / ')})`;
+
+                        const obsTxt = echapperHtml(genererTexteObsA4Doms(p));
+
+                        corpsTableHtml += `
+                            <tr>
+                                <td style="text-align:center; font-weight:bold;">${tlaTxt}</td>
+                                <td style="font-weight:bold;">${echapperHtml(p.nom)}</td>
+                                ${cellulesJours}
+                                <td style="font-size:6.7pt;">${contactTxt}</td>
+                                <td style="font-size:6.7pt;">${obsTxt}</td>
+                            </tr>
+                        `;
+                    });
+                }
+            });
+
+            conteneur.innerHTML = `
+                <div class="a4-header-top">
+                    <div style="font-size:11pt; font-weight:bold;">SEMAINE DU ${dateDeb} AU ${dateFin}</div>
+                    <div style="font-size:8.5pt; font-weight:bold; color:#475569;">EXEMPLAIRE CABINET</div>
+                </div>
+                <div class="a4-legende-kines">${legendeHtml}</div>
+                <table class="a4-table">
+                    <thead>
+                        <tr>
+                            <th style="width:8mm;">TLA</th>
+                            <th style="width:43mm; text-align:left; padding-left:4px;">PATIENTS</th>
+                            ${entetesJours}
+                            <th style="width:53mm; text-align:left; padding-left:4px;">ADRESSE / TÉL.</th>
+                            <th style="width:44.5mm; text-align:left; padding-left:4px;">OBSERVATIONS</th>
+                        </tr>
+                    </thead>
+                    <tbody>${corpsTableHtml}</tbody>
+                </table>
+            `;
+
+            document.getElementById('modal-apercu-doms').style.display = 'flex';
+        }
+
+        function fermerApercuA4Doms() {
+            document.getElementById('modal-apercu-doms').style.display = 'none';
+        }
+
+        function exporterFeuilleDomsPdf() {
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                alert("Outil PDF en cours de chargement, réessaie dans un instant.");
+                return;
+            }
+            if (datesSemaineEnCours.length < 5) return;
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+            const dateDeb = datesSemaineEnCours[0].toLocaleDateString('fr-FR');
+            const dateFin = datesSemaineEnCours[4].toLocaleDateString('fr-FR');
+
+            // En-tête du document A4
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(11);
+            doc.setTextColor(15, 23, 42);
+            doc.text(`SEMAINE DU ${dateDeb} AU ${dateFin}`, 7, 11);
+
+            doc.setFontSize(8.5);
+            doc.setTextColor(71, 85, 105);
+            doc.text("EXEMPLAIRE CABINET", 203, 11, { align: "right" });
+
+            doc.setDrawColor(15, 23, 42);
+            doc.setLineWidth(0.4);
+            doc.line(7, 13, 203, 13);
+
+            // Légende des couleurs des kinés
+            const praticiens = listeUtilisateursComplets.filter(u => (u.role === 'kine' || u.role === 'remplacant') && u.actif !== false);
+            let curX = 7;
+            let curY = 17.5;
+            doc.setFontSize(7.5);
+            praticiens.forEach(u => {
+                const col = getCouleurKine(u.nom);
+                const rgbBg = hexVersRgb(col.bg);
+                const label = `${getInitialesKine(u.nom)} = ${u.nom}`;
+                const largeurBloc = doc.getTextWidth(label) + 8;
+
+                if (curX + largeurBloc > 203) {
+                    curX = 7;
+                    curY += 4.5;
+                }
+
+                doc.setFillColor(rgbBg[0], rgbBg[1], rgbBg[2]);
+                doc.setDrawColor(100, 116, 139);
+                doc.rect(curX, curY - 2.8, 3.2, 3.2, 'FD');
+
+                doc.setTextColor(15, 23, 42);
+                doc.text(label, curX + 4.2, curY);
+                curX += largeurBloc;
+            });
+
+            // Construction des colonnes et des lignes
+            const headRow = [
+                'TLA',
+                'PATIENTS',
+                ...datesSemaineEnCours.map(d => {
+                    const jNom = nomsJours[d.getDay() === 0 ? 4 : d.getDay() - 1].substring(0, 3).toUpperCase();
+                    return `${jNom}\n${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
+                }),
+                'ADRESSE / TÉL.',
+                'OBSERVATIONS'
+            ];
+
+            const bodyRows = [];
+
+            SECTEURS_DOMS.forEach(secteur => {
+                const patientsSecteur = cataloguePatients
+                    .filter(p => estPatientVisibleDoms(p, secteur))
+                    .sort((a, b) => (a.ordre_secteur ?? 999) - (b.ordre_secteur ?? 999) || a.nom.localeCompare(b.nom));
+
+                bodyRows.push([
+                    {
+                        content: `${secteur.toUpperCase()} (${patientsSecteur.length})`,
+                        colSpan: 9,
+                        styles: {
+                            fillColor: [203, 213, 225],
+                            textColor: [15, 23, 42],
+                            fontStyle: 'bold',
+                            fontSize: 8,
+                            halign: 'left',
+                            cellPadding: { top: 1.8, bottom: 1.8, left: 2.5 }
+                        }
+                    }
+                ]);
+
+                if (patientsSecteur.length === 0) {
+                    bodyRows.push([
+                        { content: 'Aucun patient', colSpan: 9, styles: { halign: 'center', textColor: [100, 116, 139], fontStyle: 'italic' } }
+                    ]);
+                } else {
+                    patientsSecteur.forEach(p => {
+                        const cellulesJours = datesSemaineEnCours.map(d => {
+                            const cleDate = getCleDate(d);
+                            const kineAttribue = grilleDomsBrouillon[`${p.id}_${cleDate}`];
+                            if (kineAttribue) {
+                                const col = getCouleurKine(kineAttribue);
+                                return {
+                                    content: getInitialesKine(kineAttribue),
+                                    styles: {
+                                        fillColor: hexVersRgb(col.bg),
+                                        textColor: hexVersRgb(col.text),
+                                        fontStyle: 'bold',
+                                        halign: 'center',
+                                        fontSize: 6.8
+                                    }
+                                };
+                            }
+                            return { content: '' };
+                        });
+
+                        let contactTxt = p.adresse || '';
+                        let tels = [p.telephone, p.telephone_2].filter(Boolean);
+                        if (tels.length > 0) contactTxt += (contactTxt ? ' ' : '') + `(${tels.join(' / ')})`;
+
+                        const obsTxt = genererTexteObsA4Doms(p);
+
+                        bodyRows.push([
+                            { content: p.a_facturer_tla ? 'X' : '', styles: { halign: 'center', fontStyle: 'bold' } },
+                            { content: p.nom || '', styles: { fontStyle: 'bold' } },
+                            ...cellulesJours,
+                            { content: contactTxt, styles: { fontSize: 6.6 } },
+                            { content: obsTxt, styles: { fontSize: 6.6 } }
+                        ]);
+                    });
+                }
+            });
+
+            doc.autoTable({
+                startY: curY + 3,
+                margin: { left: 7, right: 7, top: 12, bottom: 10 },
+                head: [headRow],
+                body: bodyRows,
+                theme: 'grid',
+                styles: {
+                    fontSize: 7.2,
+                    cellPadding: 1.3,
+                    lineColor: [100, 116, 139],
+                    lineWidth: 0.2,
+                    textColor: [15, 23, 42],
+                    valign: 'middle'
+                },
+                headStyles: {
+                    fillColor: [226, 232, 240],
+                    textColor: [15, 23, 42],
+                    fontStyle: 'bold',
+                    halign: 'center',
+                    fontSize: 7
+                },
+                columnStyles: {
+                    0: { cellWidth: 8 },
+                    1: { cellWidth: 43, halign: 'left' },
+                    2: { cellWidth: 9.5 },
+                    3: { cellWidth: 9.5 },
+                    4: { cellWidth: 9.5 },
+                    5: { cellWidth: 9.5 },
+                    6: { cellWidth: 9.5 },
+                    7: { cellWidth: 53, halign: 'left' },
+                    8: { cellWidth: 44.5, halign: 'left' }
+                }
+            });
+
+            const cleLundi = getCleDate(datesSemaineEnCours[0]);
+            doc.save(`Feuille_Doms_${cleLundi}.pdf`);
         }
 
     </script>
