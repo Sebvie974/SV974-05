@@ -137,17 +137,17 @@
         .brush-btn { padding: 6px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: bold; border: 2px solid transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: transform 0.1s; }
         .brush-btn.active { border-color: #1e293b; transform: scale(1.05); box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
         .doms-table-wrapper { overflow-x: auto; background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid #cbd5e1; max-height: 72vh; }
-        .doms-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; min-width: 760px; }
+        .doms-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; min-width: 860px; }
         .doms-table th { position: sticky; top: 0; background: #1e293b; color: white; padding: 5px 3px; text-align: center; z-index: 5; border: 1px solid #334155; font-size: 0.74rem; }
         .doms-table td { border: 1px solid #cbd5e1; padding: 3px 5px; vertical-align: middle; }
         .doms-sector-row td { background: #cbd5e1; color: #0f172a; font-weight: 800; font-size: 0.82rem; padding: 5px 8px; text-transform: uppercase; letter-spacing: 0.5px; }
-        .doms-patient-cell { width: 155px; max-width: 165px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .doms-day-col { width: 34px; min-width: 34px; max-width: 36px; padding: 2px 1px !important; }
-        .doms-day-cell { text-align: center; font-weight: bold; font-size: 0.7rem; cursor: pointer; width: 34px; min-width: 34px; max-width: 36px; height: 26px; padding: 2px 1px !important; user-select: none; transition: opacity 0.15s; }
+        .doms-patient-cell { min-width: 195px; width: 205px; max-width: 225px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .doms-day-col { width: 39px; min-width: 39px; max-width: 41px; padding: 2px 1px !important; }
+        .doms-day-cell { text-align: center; font-weight: bold; font-size: 0.72rem; cursor: pointer; width: 39px; min-width: 39px; max-width: 41px; height: 26px; padding: 2px 1px !important; user-select: none; transition: opacity 0.15s; }
         .doms-day-cell:hover { opacity: 0.8; }
         .doms-day-cell.absent-cell { background-image: repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(0,0,0,0.08) 5px, rgba(0,0,0,0.08) 10px); }
-        .doms-contact-cell { min-width: 165px; max-width: 215px; font-size: 0.72rem; line-height: 1.25; color: #334155; }
-        .doms-obs-cell { min-width: 220px; width: auto; font-size: 0.74rem; color: #334155; cursor: pointer; }
+        .doms-contact-cell { min-width: 215px; width: 235px; max-width: 265px; font-size: 0.73rem; line-height: 1.25; color: #334155; }
+        .doms-obs-cell { min-width: 200px; width: auto; font-size: 0.74rem; color: #334155; cursor: pointer; }
         .doms-drag-handle { cursor: grab; color: #64748b; font-size: 1rem; padding: 2px 4px 2px 0; touch-action: none; user-select: none; display: inline-flex; align-items: center; }
         .doms-drag-handle:active { cursor: grabbing; color: var(--primary); }
         .doms-patient-row.dragging { opacity: 0.45; background: #e0f2fe !important; }
