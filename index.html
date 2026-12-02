@@ -1722,7 +1722,20 @@ const SUPABASE_URL = "https://fzlyucjfbjvbodqykihf.supabase.co";
                     p.tla_facture_le = null;
                 }
             }
-            filtrerGestionTla(); // Applique la couleur de fond immédiatement
+
+            // Mise à jour immédiate en mémoire des statuts TLA dans les plannings
+            const newVal = isChecked ? 'dans_tla' : null;
+            for (let dateCle in planningsParDate) {
+                planningsParDate[dateCle].forEach(r => {
+                    if (String(r.patientId) === String(patientId)) {
+                        r.tlaStatut = newVal;
+                    }
+                });
+            }
+
+            const modalTla = document.getElementById('modal-gestion-tla');
+            if (modalTla && modalTla.style.display === 'flex') filtrerGestionTla();
+            if (vueActuelle === 'doms') afficherFeuilleDoms();
 
             if(!initialiserSupabase()) return;
             try {
@@ -1735,7 +1748,6 @@ const SUPABASE_URL = "https://fzlyucjfbjvbodqykihf.supabase.co";
                 await supabaseClient.from('catalogue_patients').update(majPatient).eq('id', patientId);
                 
                 // 3. On répercute sur tous les plannings de ce patient (pour les kinés)
-                const newVal = isChecked ? 'dans_tla' : null;
                 await supabaseClient.from('plannings_dates').update({ tla_statut: newVal }).eq('patient_id', patientId);
                 
                 // 4. On lance une synchronisation générale
@@ -3587,6 +3599,32 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             }
         }
 
+        function getInfosTlaPatient(p) {
+            let dansCircuitTla = (p.a_facturer_tla === true);
+            let estFacture = Boolean(p.tla_facture_par);
+            let facturePar = p.tla_facture_par || null;
+            let factureLe = p.tla_facture_le || '';
+
+            for (let dateCle in planningsParDate) {
+                const rdvsPatient = planningsParDate[dateCle].filter(r => String(r.patientId) === String(p.id));
+                rdvsPatient.forEach(r => {
+                    if (r.tlaStatut === 'dans_tla') dansCircuitTla = true;
+                    if (r.tlaStatut === 'facture') {
+                        dansCircuitTla = true;
+                        estFacture = true;
+                        if (!facturePar && r.kineNom) facturePar = r.kineNom;
+                    }
+                });
+            }
+
+            return {
+                dansCircuitTla,
+                estFacture,
+                facturePar,
+                factureLe
+            };
+        }
+
         function afficherFeuilleDoms() {
             const labelSem = document.getElementById('label-semaine-doms');
             if (labelSem && datesSemaineEnCours.length === 5) {
@@ -3630,7 +3668,19 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     lignesHtml += `<tr><td colspan="9" style="text-align:center; color:var(--neutral); font-style:italic; padding:8px;">Aucun patient dans ce secteur (clique sur "➕ Patients" ou glisse un patient ici)</td></tr>`;
                 } else {
                     patientsSecteur.forEach((p, idx) => {
-                        const isTla = p.a_facturer_tla ? 'checked' : '';
+                        const infosTla = getInfosTlaPatient(p);
+                        const isTla = infosTla.dansCircuitTla ? 'checked' : '';
+                        let styleTdTla = 'text-align:center; width:28px; padding:2px;';
+                        let titleTdTla = 'Cocher pour ajouter au TLA';
+
+                        if (infosTla.estFacture) {
+                            const colTla = infosTla.facturePar ? getCouleurKine(infosTla.facturePar) : { bg: '#bbf7d0', text: '#15803d' };
+                            styleTdTla += ` background:${colTla.bg};`;
+                            titleTdTla = `✅ Facturé par ${infosTla.facturePar || 'Kiné'}${infosTla.factureLe ? ' le ' + infosTla.factureLe : ''}`;
+                        } else if (infosTla.dansCircuitTla) {
+                            titleTdTla = '⏳ À facturer dans le TLA';
+                        }
+
                         const obsAbsencesHtml = genererObsAbsencesDoms(p.historique_absences);
                         const obsLibreHtml = p.observation_doms
                             ? `<span style="color:#0f172a;">${echapperHtml(p.observation_doms)}</span> <span style="opacity:0.45; font-size:0.65rem;">✏️</span>`
@@ -3677,7 +3727,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
 
                         lignesHtml += `
                             <tr class="doms-patient-row" data-patient-id="${p.id}" data-secteur="${secteur}">
-                                <td style="text-align:center; width:28px; padding:2px;"><input type="checkbox" ${isTla} onchange="changerStatutGestionTla('${p.id}', this.checked)" style="width:14px; height:14px; cursor:pointer; margin:0;"></td>
+                                <td style="${styleTdTla}" title="${echapperHtml(titleTdTla)}"><input type="checkbox" ${isTla} onchange="changerStatutGestionTla('${p.id}', this.checked)" style="width:14px; height:14px; cursor:pointer; margin:0;"></td>
                                 <td class="doms-patient-cell" title="${echapperHtml(p.nom)}">
                                     <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; width:100%;">
                                         <div style="display:flex; align-items:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">
@@ -4200,6 +4250,10 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 cataloguePatients
                     .filter(p => estPatientVisibleDoms(p, secteur))
                     .forEach(p => {
+                        const infosTla = getInfosTlaPatient(p);
+                        if (infosTla.estFacture && infosTla.facturePar) {
+                            nomsDansLaSemaine.add(infosTla.facturePar);
+                        }
                         datesSemaineEnCours.forEach(d => {
                             const cleDate = getCleDate(d);
                             const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(p.id));
@@ -4243,7 +4297,14 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     corpsTableHtml += `<tr><td colspan="9" style="text-align:center; color:#64748b; font-style:italic;">Aucun patient</td></tr>`;
                 } else {
                     patientsSecteur.forEach(p => {
-                        const tlaTxt = p.a_facturer_tla ? '✗' : '';
+                        const infosTla = getInfosTlaPatient(p);
+                        const tlaTxt = infosTla.dansCircuitTla ? '✗' : '';
+                        let styleA4Tla = 'text-align:center; font-weight:bold;';
+                        if (infosTla.estFacture) {
+                            const colTla = infosTla.facturePar ? getCouleurKine(infosTla.facturePar) : { bg: '#bbf7d0', text: '#15803d' };
+                            styleA4Tla += ` background:${colTla.bg}; color:${colTla.text};`;
+                        }
+
                         const cellulesJours = datesSemaineEnCours.map(d => {
                             const cleDate = getCleDate(d);
                             const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(p.id));
@@ -4270,7 +4331,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
 
                         corpsTableHtml += `
                             <tr>
-                                <td style="text-align:center; font-weight:bold;">${tlaTxt}</td>
+                                <td style="${styleA4Tla}">${tlaTxt}</td>
                                 <td style="font-weight:bold;">${echapperHtml(p.nom)}</td>
                                 ${cellulesJours}
                                 <td style="font-size:6.7pt;">${contactTxt}</td>
@@ -4337,6 +4398,10 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 cataloguePatients
                     .filter(p => estPatientVisibleDoms(p, secteur))
                     .forEach(p => {
+                        const infosTla = getInfosTlaPatient(p);
+                        if (infosTla.estFacture && infosTla.facturePar) {
+                            nomsDansLaSemaine.add(infosTla.facturePar);
+                        }
                         datesSemaineEnCours.forEach(d => {
                             const cleDate = getCleDate(d);
                             const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(p.id));
@@ -4420,6 +4485,14 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     ]);
                 } else {
                     patientsSecteur.forEach(p => {
+                        const infosTla = getInfosTlaPatient(p);
+                        const stylePdfTla = { halign: 'center', fontStyle: 'bold' };
+                        if (infosTla.estFacture) {
+                            const colTla = infosTla.facturePar ? getCouleurKine(infosTla.facturePar) : { bg: '#bbf7d0', text: '#15803d' };
+                            stylePdfTla.fillColor = hexVersRgb(colTla.bg);
+                            stylePdfTla.textColor = hexVersRgb(colTla.text);
+                        }
+
                         const cellulesJours = datesSemaineEnCours.map(d => {
                             const cleDate = getCleDate(d);
                             const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(p.id));
@@ -4459,7 +4532,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                         const obsTxt = genererTexteObsA4Doms(p);
 
                         bodyRows.push([
-                            { content: p.a_facturer_tla ? 'X' : '', styles: { halign: 'center', fontStyle: 'bold' } },
+                            { content: infosTla.dansCircuitTla ? 'X' : '', styles: stylePdfTla },
                             { content: p.nom || '', styles: { fontStyle: 'bold' } },
                             ...cellulesJours,
                             { content: contactTxt, styles: { fontSize: 6.6 } },
