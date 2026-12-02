@@ -4194,10 +4194,33 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             const dateDeb = datesSemaineEnCours[0].toLocaleDateString('fr-FR');
             const dateFin = datesSemaineEnCours[4].toLocaleDateString('fr-FR');
 
-            const praticiens = listeUtilisateursComplets.filter(u => (u.role === 'kine' || u.role === 'remplacant') && u.actif !== false);
-            const legendeHtml = praticiens.map(u => {
+            // On repère uniquement les praticiens (titulaires et remplaçants) présents sur cette semaine
+            const nomsDansLaSemaine = new Set();
+            SECTEURS_DOMS.forEach(secteur => {
+                cataloguePatients
+                    .filter(p => estPatientVisibleDoms(p, secteur))
+                    .forEach(p => {
+                        datesSemaineEnCours.forEach(d => {
+                            const k = grilleDomsBrouillon[`${p.id}_${getCleDate(d)}`];
+                            if (k) nomsDansLaSemaine.add(k);
+                        });
+                    });
+            });
+
+            let praticiensLegende = listeUtilisateursComplets.filter(u => nomsDansLaSemaine.has(u.nom));
+            if (praticiensLegende.length === 0) {
+                praticiensLegende = listeUtilisateursComplets.filter(u => (u.role === 'kine' || u.role === 'remplacant') && u.actif !== false);
+            }
+            nomsDansLaSemaine.forEach(nom => {
+                if (!praticiensLegende.some(u => u.nom === nom)) {
+                    praticiensLegende.push({ nom: nom, role: 'kine' });
+                }
+            });
+
+            const legendeHtml = praticiensLegende.map(u => {
                 const col = getCouleurKine(u.nom);
-                return `<span class="a4-legende-item"><span class="a4-legende-pastille" style="background:${col.bg};"></span><b>${getInitialesKine(u.nom)}</b> = ${echapperHtml(u.nom)}</span>`;
+                const suffixeRole = u.role === 'remplacant' ? ' (Rempl.)' : '';
+                return `<span class="a4-legende-item"><span class="a4-legende-pastille" style="background:${col.bg};"></span><b>${getInitialesKine(u.nom)}</b> = ${echapperHtml(u.nom)}${suffixeRole}</span>`;
             }).join('');
 
             const entetesJours = datesSemaineEnCours.map(d => {
@@ -4302,15 +4325,37 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             doc.setLineWidth(0.4);
             doc.line(7, 13, 203, 13);
 
-            // Légende des couleurs des kinés
-            const praticiens = listeUtilisateursComplets.filter(u => (u.role === 'kine' || u.role === 'remplacant') && u.actif !== false);
+            // Légende dynamique des praticiens présents sur cette semaine
+            const nomsDansLaSemaine = new Set();
+            SECTEURS_DOMS.forEach(secteur => {
+                cataloguePatients
+                    .filter(p => estPatientVisibleDoms(p, secteur))
+                    .forEach(p => {
+                        datesSemaineEnCours.forEach(d => {
+                            const k = grilleDomsBrouillon[`${p.id}_${getCleDate(d)}`];
+                            if (k) nomsDansLaSemaine.add(k);
+                        });
+                    });
+            });
+
+            let praticiensLegende = listeUtilisateursComplets.filter(u => nomsDansLaSemaine.has(u.nom));
+            if (praticiensLegende.length === 0) {
+                praticiensLegende = listeUtilisateursComplets.filter(u => (u.role === 'kine' || u.role === 'remplacant') && u.actif !== false);
+            }
+            nomsDansLaSemaine.forEach(nom => {
+                if (!praticiensLegende.some(u => u.nom === nom)) {
+                    praticiensLegende.push({ nom: nom, role: 'kine' });
+                }
+            });
+
             let curX = 7;
             let curY = 17.5;
             doc.setFontSize(7.5);
-            praticiens.forEach(u => {
+            praticiensLegende.forEach(u => {
                 const col = getCouleurKine(u.nom);
                 const rgbBg = hexVersRgb(col.bg);
-                const label = `${getInitialesKine(u.nom)} = ${u.nom}`;
+                const suffixeRole = u.role === 'remplacant' ? ' (Rempl.)' : '';
+                const label = `${getInitialesKine(u.nom)} = ${u.nom}${suffixeRole}`;
                 const largeurBloc = doc.getTextWidth(label) + 8;
 
                 if (curX + largeurBloc > 203) {
