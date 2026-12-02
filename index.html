@@ -4251,17 +4251,13 @@ doc.setTextColor(0, 0, 0); currentY += 6;
 
                             if (kineAttribue) {
                                 const col = getCouleurKine(kineAttribue);
-                                let badgeValidation = '';
+                                let iconeValidation = '';
                                 if (rdvReel) {
-                                    if (rdvReel.statut === 'vu') {
-                                        badgeValidation = `<br><span style="font-size:5.3pt; font-weight:normal;">✅ Vu</span>`;
-                                    } else if (rdvReel.statut === 'non-vu') {
-                                        badgeValidation = `<br><span style="font-size:5.3pt; font-weight:normal;">❌ Non vu</span>`;
-                                    } else if (rdvReel.verrouille) {
-                                        badgeValidation = `<br><span style="font-size:5.3pt; font-weight:normal;">🔒 Verr.</span>`;
-                                    }
+                                    if (rdvReel.statut === 'vu') iconeValidation = ' ✅';
+                                    else if (rdvReel.statut === 'non-vu') iconeValidation = ' ❌';
+                                    else if (rdvReel.verrouille) iconeValidation = ' 🔒';
                                 }
-                                return `<td style="text-align:center; font-weight:bold; font-size:6.8pt; line-height:1.1; background:${col.bg}; color:${col.text};">${getInitialesKine(kineAttribue)}${badgeValidation}</td>`;
+                                return `<td style="text-align:center; font-weight:bold; font-size:6.5pt; background:${col.bg}; color:${col.text};">${getInitialesKine(kineAttribue)}${iconeValidation}</td>`;
                             }
                             return `<td></td>`;
                         }).join('');
@@ -4435,20 +4431,21 @@ doc.setTextColor(0, 0, 0); currentY += 6;
 
                             if (kineAttribue) {
                                 const col = getCouleurKine(kineAttribue);
-                                let texteCellule = getInitialesKine(kineAttribue);
+                                let statutVal = null;
                                 if (rdvReel) {
-                                    if (rdvReel.statut === 'vu') texteCellule += '\n(Vu)';
-                                    else if (rdvReel.statut === 'non-vu') texteCellule += '\n(Non vu)';
-                                    else if (rdvReel.verrouille) texteCellule += '\n(Verr.)';
+                                    if (rdvReel.statut === 'vu') statutVal = 'vu';
+                                    else if (rdvReel.statut === 'non-vu') statutVal = 'non-vu';
+                                    else if (rdvReel.verrouille) statutVal = 'verrouille';
                                 }
                                 return {
-                                    content: texteCellule,
+                                    content: getInitialesKine(kineAttribue),
+                                    _statutVal: statutVal,
                                     styles: {
                                         fillColor: hexVersRgb(col.bg),
                                         textColor: hexVersRgb(col.text),
                                         fontStyle: 'bold',
-                                        halign: 'center',
-                                        fontSize: 6.2
+                                        halign: statutVal ? 'left' : 'center',
+                                        fontSize: 6.5
                                     }
                                 };
                             }
@@ -4503,6 +4500,33 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     6: { cellWidth: 9.5 },
                     7: { cellWidth: 53, halign: 'left' },
                     8: { cellWidth: 44.5, halign: 'left' }
+                },
+                didDrawCell: function(data) {
+                    if (data.section === 'body' && data.cell.raw && data.cell.raw._statutVal) {
+                        const st = data.cell.raw._statutVal;
+                        const cx = data.cell.x + data.cell.width - 2.2;
+                        const cy = data.cell.y + (data.cell.height / 2);
+
+                        if (st === 'vu') {
+                            doc.setDrawColor(21, 128, 61);
+                            doc.setLineWidth(0.45);
+                            doc.line(cx - 0.9, cy, cx - 0.2, cy + 0.8);
+                            doc.line(cx - 0.2, cy + 0.8, cx + 1.1, cy - 0.9);
+                        } else if (st === 'non-vu') {
+                            doc.setDrawColor(220, 38, 38);
+                            doc.setLineWidth(0.45);
+                            doc.line(cx - 0.8, cy - 0.8, cx + 0.8, cy + 0.8);
+                            doc.line(cx + 0.8, cy - 0.8, cx - 0.8, cy + 0.8);
+                        } else if (st === 'verrouille') {
+                            doc.setDrawColor(51, 65, 85);
+                            doc.setFillColor(51, 65, 85);
+                            doc.setLineWidth(0.35);
+                            doc.rect(cx - 0.8, cy - 0.1, 1.6, 1.2, 'F');
+                            doc.line(cx - 0.5, cy - 0.1, cx - 0.5, cy - 0.7);
+                            doc.line(cx - 0.5, cy - 0.7, cx + 0.5, cy - 0.7);
+                            doc.line(cx + 0.5, cy - 0.7, cx + 0.5, cy - 0.1);
+                        }
+                    }
                 }
             });
 
