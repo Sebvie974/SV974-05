@@ -269,7 +269,9 @@
                 <div class="doms-toolbar">
                     <span style="font-size:0.75rem; font-weight:bold; color:#475569;">🖌️ Surligneur :</span>
                     <div id="conteneur-pinceaux-kines" style="display:flex; gap:5px; flex-wrap:wrap; flex:1;"></div>
+                    <button type="button" class="btn-secondary" style="padding:5px 8px; font-size:0.75rem;" onclick="basculerPanneauCouleursDoms()" title="Choisir les couleurs des kinés">🎨 Couleurs</button>
                 </div>
+                <div id="panneau-couleurs-doms" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:8px; margin-bottom:8px; flex-direction:column; gap:6px;"></div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
                     <button class="btn-success" style="flex:2; padding:8px; font-size:0.85rem;" onclick="genererPlanningsDepuisDoms()">✅ Générer les plannings</button>
                     <button class="btn-secondary" style="flex:1; padding:8px; font-size:0.75rem; background:#475569;" onclick="copierSemainePrecedenteDoms()" title="Reprendre la répartition de la semaine dernière">📋 Copier Sem. Préc.</button>
@@ -526,8 +528,8 @@
     </div>
 
     <!-- MODAL AJOUT RAPIDE PATIENTS DANS UN SECTEUR DOMS -->
-    <div class="modal" id="modal-ajout-secteur" onclick="fermerModal('modal-ajout-secteur')">
-        <div class="modal-content" style="max-width: 500px; width: 95%;" onclick="event.stopPropagation()">
+    <div class="modal" id="modal-ajout-secteur">
+        <div class="modal-content" style="max-width: 500px; width: 95%;">
             <h3 style="margin: 0 0 5px 0; color: #0d9488;">➕ Ajouter des patients à la Feuille Doms</h3>
             <label>Secteur de destination :</label>
             <select id="select-secteur-ajout" style="padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-weight: bold;">
@@ -3319,11 +3321,81 @@ doc.setTextColor(0, 0, 0); currentY += 6;
         let pinceauKineActif = "";
         let modeOrdreDomsActif = false;
 
+        function calculerContrasteTexte(hexColor) {
+            if (!hexColor || !hexColor.startsWith('#') || hexColor.length < 7) return '#0f172a';
+            const r = parseInt(hexColor.substr(1, 2), 16);
+            const g = parseInt(hexColor.substr(3, 2), 16);
+            const b = parseInt(hexColor.substr(5, 2), 16);
+            const luminosite = (r * 299 + g * 587 + b * 114) / 1000;
+            return luminosite > 145 ? '#0f172a' : '#ffffff';
+        }
+
         function getCouleurKine(nomKine) {
+            const user = listeUtilisateursComplets.find(u => u.nom === nomKine);
+            if (user && user.couleur) {
+                return { bg: user.couleur, text: calculerContrasteTexte(user.couleur) };
+            }
             const praticiens = listeUtilisateursComplets.filter(u => (u.role === 'kine' || u.role === 'remplacant') && u.actif !== false);
             const idx = praticiens.findIndex(u => u.nom === nomKine);
             if (idx < 0) return { bg: '#e2e8f0', text: '#334155' };
             return PALETTE_KINES[idx % PALETTE_KINES.length];
+        }
+
+        function basculerPanneauCouleursDoms() {
+            const panneau = document.getElementById('panneau-couleurs-doms');
+            if (!panneau) return;
+            panneau.style.display = (panneau.style.display === 'flex') ? 'none' : 'flex';
+            if (panneau.style.display === 'flex') afficherPanneauCouleursDoms();
+        }
+
+        function afficherPanneauCouleursDoms() {
+            const panneau = document.getElementById('panneau-couleurs-doms');
+            if (!panneau) return;
+            const praticiens = listeUtilisateursComplets.filter(u => (u.role === 'kine' || u.role === 'remplacant') && u.actif !== false);
+            const pastillesSurligneurs = [
+                { nom: 'Bleu', hex: '#7dd3fc' },
+                { nom: 'Vert', hex: '#86efac' },
+                { nom: 'Rose', hex: '#fda4af' },
+                { nom: 'Jaune', hex: '#fde047' },
+                { nom: 'Violet', hex: '#c4b5fd' },
+                { nom: 'Orange', hex: '#fdba74' },
+                { nom: 'Turquoise', hex: '#5eead4' },
+                { nom: 'Corail', hex: '#fca5a5' }
+            ];
+
+            panneau.innerHTML = `
+                <div style="font-size:0.75rem; font-weight:bold; color:#475569; margin-bottom:2px;">Clique sur une pastille ou choisis une teinte libre :</div>
+                ${praticiens.map(u => {
+                    const colActuelle = getCouleurKine(u.nom).bg;
+                    const boutonsPastilles = pastillesSurligneurs.map(p => `
+                        <button type="button" onclick="changerCouleurKine('${u.nom}', '${p.hex}')" title="${p.nom}" style="width:20px; height:20px; padding:0; border-radius:50%; background:${p.hex}; border:${colActuelle.toLowerCase() === p.hex ? '2px solid #0f172a' : '1px solid #94a3b8'}; cursor:pointer;"></button>
+                    `).join('');
+                    return `
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:#f8fafc; padding:5px 8px; border-radius:6px; flex-wrap:wrap;">
+                            <span style="font-weight:bold; font-size:0.8rem; min-width:90px;">${u.nom}</span>
+                            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                                ${boutonsPastilles}
+                                <input type="color" value="${colActuelle}" onchange="changerCouleurKine('${u.nom}', this.value)" style="width:26px; height:22px; padding:0; border:none; background:transparent; cursor:pointer;" title="Couleur libre">
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            `;
+        }
+
+        async function changerCouleurKine(nomKine, nouvelleCouleur) {
+            const user = listeUtilisateursComplets.find(u => u.nom === nomKine);
+            if (user) user.couleur = nouvelleCouleur;
+            localStorage.setItem('cache_utilisateurs', JSON.stringify(listeUtilisateursComplets));
+
+            afficherFeuilleDoms();
+            if (document.getElementById('panneau-couleurs-doms').style.display === 'flex') {
+                afficherPanneauCouleursDoms();
+            }
+
+            if (initialiserSupabase()) {
+                await supabaseClient.from('practiciens').update({ couleur: nouvelleCouleur }).eq('nom', nomKine);
+            }
         }
 
         function getInitialesKine(nomKine) {
@@ -3622,13 +3694,22 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             }
         }
 
+        let selectionAjoutSecteur = new Set();
+
         function ouvrirAjoutSecteurModal() {
+            selectionAjoutSecteur.clear();
             document.getElementById('recherche-ajout-secteur').value = '';
+            document.getElementById('liste-patients-ajout-secteur').innerHTML = '';
             filtrerPatientsAjoutSecteur();
             ouvrirModal('modal-ajout-secteur');
         }
 
         function filtrerPatientsAjoutSecteur() {
+            document.querySelectorAll('.cb-ajout-secteur').forEach(cb => {
+                if (cb.checked) selectionAjoutSecteur.add(cb.value);
+                else selectionAjoutSecteur.delete(cb.value);
+            });
+
             const term = document.getElementById('recherche-ajout-secteur').value.toLowerCase();
             const conteneur = document.getElementById('liste-patients-ajout-secteur');
             const disponibles = cataloguePatients
@@ -3636,10 +3717,11 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 .sort((a, b) => a.nom.localeCompare(b.nom));
 
             conteneur.innerHTML = disponibles.map(p => {
+                const isChecked = selectionAjoutSecteur.has(String(p.id)) ? 'checked' : '';
                 const badgeActuel = p.secteur ? `<span style="font-size:0.7rem; background:#e2e8f0; padding:2px 5px; border-radius:4px; margin-left:6px;">📍 ${p.secteur}</span>` : '';
                 return `
                     <label style="display:flex; gap:10px; align-items:center; background:white; padding:6px 8px; border-radius:4px; border:1px solid #e2e8f0; cursor:pointer; margin:0;">
-                        <input type="checkbox" class="cb-ajout-secteur" value="${p.id}" style="width:16px; height:16px; flex-shrink:0;">
+                        <input type="checkbox" class="cb-ajout-secteur" value="${p.id}" ${isChecked} style="width:16px; height:16px; flex-shrink:0;">
                         <div style="flex:1;">
                             <div style="font-weight:bold; color:var(--primary);">${p.nom} ${badgeActuel}</div>
                             <div style="font-size:0.75rem; color:var(--neutral);">${p.adresse || ''}</div>
@@ -3650,11 +3732,15 @@ doc.setTextColor(0, 0, 0); currentY += 6;
         }
 
         async function validerAjoutPatientsSecteur() {
-            const secteurChoisi = document.getElementById('select-secteur-ajout').value;
-            const coches = document.querySelectorAll('.cb-ajout-secteur:checked');
-            if (coches.length === 0) { alert("Coche au moins un patient."); return; }
+            document.querySelectorAll('.cb-ajout-secteur').forEach(cb => {
+                if (cb.checked) selectionAjoutSecteur.add(cb.value);
+                else selectionAjoutSecteur.delete(cb.value);
+            });
 
-            const ids = Array.from(coches).map(cb => cb.value);
+            const secteurChoisi = document.getElementById('select-secteur-ajout').value;
+            const ids = Array.from(selectionAjoutSecteur);
+            if (ids.length === 0) { alert("Coche au moins un patient."); return; }
+
             let maxOrdre = cataloguePatients
                 .filter(p => p.secteur === secteurChoisi)
                 .reduce((max, p) => Math.max(max, p.ordre_secteur || 0), 0);
@@ -3667,6 +3753,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     await supabaseClient.from('catalogue_patients').update({ secteur: secteurChoisi, ordre_secteur: maxOrdre }).eq('id', id);
                 }
             }
+            selectionAjoutSecteur.clear();
             fermerModal('modal-ajout-secteur');
             afficherFeuilleDoms();
         }
