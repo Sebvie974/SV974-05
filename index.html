@@ -4201,7 +4201,9 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     .filter(p => estPatientVisibleDoms(p, secteur))
                     .forEach(p => {
                         datesSemaineEnCours.forEach(d => {
-                            const k = grilleDomsBrouillon[`${p.id}_${getCleDate(d)}`];
+                            const cleDate = getCleDate(d);
+                            const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(p.id));
+                            const k = grilleDomsBrouillon[`${p.id}_${cleDate}`] || (rdvReel ? rdvReel.kineNom : null);
                             if (k) nomsDansLaSemaine.add(k);
                         });
                     });
@@ -4244,10 +4246,22 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                         const tlaTxt = p.a_facturer_tla ? '✗' : '';
                         const cellulesJours = datesSemaineEnCours.map(d => {
                             const cleDate = getCleDate(d);
-                            const kineAttribue = grilleDomsBrouillon[`${p.id}_${cleDate}`];
+                            const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(p.id));
+                            const kineAttribue = grilleDomsBrouillon[`${p.id}_${cleDate}`] || (rdvReel ? rdvReel.kineNom : null);
+
                             if (kineAttribue) {
                                 const col = getCouleurKine(kineAttribue);
-                                return `<td style="text-align:center; font-weight:bold; font-size:6.8pt; background:${col.bg}; color:${col.text};">${getInitialesKine(kineAttribue)}</td>`;
+                                let badgeValidation = '';
+                                if (rdvReel) {
+                                    if (rdvReel.statut === 'vu') {
+                                        badgeValidation = `<br><span style="font-size:5.3pt; font-weight:normal;">✅ Vu</span>`;
+                                    } else if (rdvReel.statut === 'non-vu') {
+                                        badgeValidation = `<br><span style="font-size:5.3pt; font-weight:normal;">❌ Non vu</span>`;
+                                    } else if (rdvReel.verrouille) {
+                                        badgeValidation = `<br><span style="font-size:5.3pt; font-weight:normal;">🔒 Verr.</span>`;
+                                    }
+                                }
+                                return `<td style="text-align:center; font-weight:bold; font-size:6.8pt; line-height:1.1; background:${col.bg}; color:${col.text};">${getInitialesKine(kineAttribue)}${badgeValidation}</td>`;
                             }
                             return `<td></td>`;
                         }).join('');
@@ -4332,7 +4346,9 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     .filter(p => estPatientVisibleDoms(p, secteur))
                     .forEach(p => {
                         datesSemaineEnCours.forEach(d => {
-                            const k = grilleDomsBrouillon[`${p.id}_${getCleDate(d)}`];
+                            const cleDate = getCleDate(d);
+                            const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(p.id));
+                            const k = grilleDomsBrouillon[`${p.id}_${cleDate}`] || (rdvReel ? rdvReel.kineNom : null);
                             if (k) nomsDansLaSemaine.add(k);
                         });
                     });
@@ -4414,17 +4430,25 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     patientsSecteur.forEach(p => {
                         const cellulesJours = datesSemaineEnCours.map(d => {
                             const cleDate = getCleDate(d);
-                            const kineAttribue = grilleDomsBrouillon[`${p.id}_${cleDate}`];
+                            const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(p.id));
+                            const kineAttribue = grilleDomsBrouillon[`${p.id}_${cleDate}`] || (rdvReel ? rdvReel.kineNom : null);
+
                             if (kineAttribue) {
                                 const col = getCouleurKine(kineAttribue);
+                                let texteCellule = getInitialesKine(kineAttribue);
+                                if (rdvReel) {
+                                    if (rdvReel.statut === 'vu') texteCellule += '\n(Vu)';
+                                    else if (rdvReel.statut === 'non-vu') texteCellule += '\n(Non vu)';
+                                    else if (rdvReel.verrouille) texteCellule += '\n(Verr.)';
+                                }
                                 return {
-                                    content: getInitialesKine(kineAttribue),
+                                    content: texteCellule,
                                     styles: {
                                         fillColor: hexVersRgb(col.bg),
                                         textColor: hexVersRgb(col.text),
                                         fontStyle: 'bold',
                                         halign: 'center',
-                                        fontSize: 6.8
+                                        fontSize: 6.2
                                     }
                                 };
                             }
