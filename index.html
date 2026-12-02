@@ -2889,7 +2889,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             document.getElementById('patient-telephone2').value = id ? (p.telephone_2 || '') : '';
             document.getElementById('patient-notes').value = id ? (p.notes || '') : '';
             document.getElementById('patient-aprevoir').checked = id ? (p.a_prevoir || false) : false;
-            document.getElementById('patient-secteur').value = id ? (p.secteur || '') : '';
+            document.getElementById('patient-secteur').value = (id && estPatientVisibleDoms(p)) ? (p.secteur || '') : '';
             document.getElementById('patient-observation-doms').value = id ? (p.observation_doms || '') : '';
             
             try { currentAbsences = id && p.historique_absences ? JSON.parse(p.historique_absences) : []; } catch(e) { currentAbsences = []; } renderAbsences();
@@ -2908,8 +2908,16 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             const ancienPatient = id ? cataloguePatients.find(x => String(x.id) === String(id)) : null;
             const cleLundiActuel = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[0]) : getCleDate(new Date());
             let domsDebut = null;
+            let domsFin = null;
+
             if (secteurChoisi) {
-                domsDebut = (ancienPatient && ancienPatient.secteur && ancienPatient.doms_debut) ? ancienPatient.doms_debut : cleLundiActuel;
+                const garderAncienDebut = ancienPatient && ancienPatient.secteur && ancienPatient.doms_debut && (!ancienPatient.doms_fin || cleLundiActuel < ancienPatient.doms_fin);
+                domsDebut = garderAncienDebut ? ancienPatient.doms_debut : cleLundiActuel;
+                domsFin = null;
+            } else if (ancienPatient && ancienPatient.secteur && ancienPatient.doms_debut && cleLundiActuel > ancienPatient.doms_debut) {
+                // Si on retire le secteur depuis la fiche patient, on conserve l'historique antérieur
+                domsDebut = ancienPatient.doms_debut;
+                domsFin = ancienPatient.doms_fin || cleLundiActuel;
             }
 
             const p = { 
@@ -2920,7 +2928,9 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 secteur: secteurChoisi,
                 doms_debut: domsDebut,
                 observation_doms: document.getElementById('patient-observation-doms').value.trim() || null,
-
+                secteur: secteurChoisi || (domsFin ? ancienPatient.secteur : null),
+                doms_debut: domsDebut,
+                doms_fin: domsFin,
             };
             
             if (id) await supabaseClient.from('catalogue_patients').update(p).eq('id', id);
@@ -3610,10 +3620,9 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                         const contactHtml = (adresseHtml || telsHtml) ? `${adresseHtml}${telsHtml}` : '<span style="color:#94a3b8;">-</span>';
 
                         const controlesOrdre = modeOrdreDomsActif ? `
-                            <span style="display:inline-flex; gap:2px; margin-right:3px;">
+                            <span style="display:inline-flex; gap:2px; margin-right:3px; flex-shrink:0;">
                                 <button type="button" class="btn-reorder" onclick="deplacerPatientSecteur('${p.id}', -1)" ${idx === 0 ? 'disabled' : ''}>🔼</button>
                                 <button type="button" class="btn-reorder" onclick="deplacerPatientSecteur('${p.id}', 1)" ${idx === patientsSecteur.length - 1 ? 'disabled' : ''}>🔽</button>
-                                <button type="button" class="btn-icon" style="color:var(--danger); font-size:0.75rem;" onclick="retirerPatientSecteur('${p.id}')" title="Retirer de la feuille">✖️</button>
                             </span>` : '';
 
                         const cellulesJours = datesSemaineEnCours.map(d => {
@@ -3641,9 +3650,14 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                             <tr class="doms-patient-row" data-patient-id="${p.id}" data-secteur="${secteur}">
                                 <td style="text-align:center; width:28px; padding:2px;"><input type="checkbox" ${isTla} onchange="changerStatutGestionTla('${p.id}', this.checked)" style="width:14px; height:14px; cursor:pointer; margin:0;"></td>
                                 <td class="doms-patient-cell" title="${echapperHtml(p.nom)}">
-                                    <span class="doms-drag-handle" onpointerdown="demarrerGlisserPatient(event, '${p.id}')" title="Maintenir et glisser pour déplacer">⋮⋮</span>
-                                    ${controlesOrdre}
-                                    <span style="cursor:pointer; color:var(--primary);" onclick="ouvrirFormulairePatient('${p.id}')">${echapperHtml(p.nom)}</span>
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; width:100%;">
+                                        <div style="display:flex; align-items:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">
+                                            <span class="doms-drag-handle" onpointerdown="demarrerGlisserPatient(event, '${p.id}')" title="Maintenir et glisser pour déplacer">⋮⋮</span>
+                                            ${controlesOrdre}
+                                            <span style="cursor:pointer; color:var(--primary); overflow:hidden; text-overflow:ellipsis;" onclick="ouvrirFormulairePatient('${p.id}')">${echapperHtml(p.nom)}</span>
+                                        </div>
+                                        <button type="button" class="btn-icon" style="color:#94a3b8; font-size:0.72rem; padding:2px; flex-shrink:0;" onmouseover="this.style.color='var(--danger)'" onmouseout="this.style.color='#94a3b8'" onclick="retirerPatientSecteur('${p.id}')" title="Retirer de la feuille à partir de cette semaine">✖️</button>
+                                    </div>
                                 </td>
                                 ${cellulesJours}
                                 <td class="doms-contact-cell">${contactHtml}</td>
@@ -3660,7 +3674,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                         <thead>
                             <tr>
                                 <th style="width:28px;">TLA</th>
-                                <th style="text-align:left; padding-left:6px; width:155px; max-width:165px;">PATIENTS</th>
+                                <th class="doms-patient-cell" style="text-align:left; padding-left:6px;">PATIENTS</th>
                                 ${entetesJours}
                                 <th style="text-align:left; padding-left:6px;">ADRESSE / TÉL.</th>
                                 <th style="text-align:left; padding-left:6px;">OBSERVATIONS</th>
@@ -3971,12 +3985,41 @@ doc.setTextColor(0, 0, 0); currentY += 6;
         }
 
         async function retirerPatientSecteur(patientId) {
-            if (!confirm("Retirer ce patient de la Feuille de Doms ? (Sa fiche patient reste conservée)")) return;
             const p = cataloguePatients.find(x => String(x.id) === String(patientId));
-            if (p) { p.secteur = null; p.doms_debut = null; }
+            if (!p) return;
+
+            if (!confirm(`Retirer ${p.nom} de la Feuille de Doms à partir de cette semaine ?\n(Il restera visible sur les semaines précédentes et sa fiche patient est conservée)`)) return;
+
+            const cleLundiActuel = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[0]) : getCleDate(new Date());
+
+            // Si on le retire sur la même semaine où il a été ajouté, on efface complètement son rattachement
+            const suppressionTotale = (p.doms_debut && cleLundiActuel <= p.doms_debut);
+
+            if (suppressionTotale) {
+                p.secteur = null;
+                p.doms_debut = null;
+                p.doms_fin = null;
+            } else {
+                p.doms_fin = cleLundiActuel;
+            }
+
+            // Nettoyer les éventuelles cases non encore générées sur la semaine en cours
+            datesSemaineEnCours.forEach(d => {
+                delete grilleDomsBrouillon[`${p.id}_${getCleDate(d)}`];
+            });
+
             afficherFeuilleDoms();
+
             if (initialiserSupabase()) {
-                await supabaseClient.from('catalogue_patients').update({ secteur: null, doms_debut: null }).eq('id', patientId);
+                verrouSyncDoms = true;
+                try {
+                    const maj = suppressionTotale
+                        ? { secteur: null, doms_debut: null, doms_fin: null }
+                        : { doms_fin: cleLundiActuel };
+                    await supabaseClient.from('catalogue_patients').update(maj).eq('id', patientId);
+                } finally {
+                    setTimeout(() => { verrouSyncDoms = false; }, 1000);
+                }
             }
         }
 
@@ -4004,7 +4047,8 @@ doc.setTextColor(0, 0, 0); currentY += 6;
 
             conteneur.innerHTML = disponibles.map(p => {
                 const isChecked = selectionAjoutSecteur.has(String(p.id)) ? 'checked' : '';
-                const badgeActuel = p.secteur ? `<span style="font-size:0.7rem; background:#e2e8f0; padding:2px 5px; border-radius:4px; margin-left:6px;">📍 ${p.secteur}</span>` : '';
+                const dejaVisible = estPatientVisibleDoms(p);
+                const badgeActuel = dejaVisible ? `<span style="font-size:0.7rem; background:#e2e8f0; padding:2px 5px; border-radius:4px; margin-left:6px;">📍 ${p.secteur}</span>` : '';
                 return `
                     <label style="display:flex; gap:10px; align-items:center; background:white; padding:6px 8px; border-radius:4px; border:1px solid #e2e8f0; cursor:pointer; margin:0;">
                         <input type="checkbox" class="cb-ajout-secteur" value="${p.id}" ${isChecked} style="width:16px; height:16px; flex-shrink:0;">
@@ -4022,6 +4066,7 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             if (secteur && p.secteur !== secteur) return false;
             const cleLundi = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[0]) : '';
             if (p.doms_debut && cleLundi && cleLundi < p.doms_debut) return false;
+            if (p.doms_fin && cleLundi && cleLundi >= p.doms_fin) return false;
             return true;
         }
 
@@ -4038,22 +4083,31 @@ doc.setTextColor(0, 0, 0); currentY += 6;
             const cleLundiActuel = datesSemaineEnCours.length > 0 ? getCleDate(datesSemaineEnCours[0]) : getCleDate(new Date());
 
             let maxOrdre = cataloguePatients
-                .filter(p => p.secteur === secteurChoisi)
+                .filter(p => estPatientVisibleDoms(p, secteurChoisi))
                 .reduce((max, p) => Math.max(max, p.ordre_secteur || 0), 0);
 
             if (initialiserSupabase()) {
-                for (const id of ids) {
-                    maxOrdre++;
-                    const pat = cataloguePatients.find(p => String(p.id) === String(id));
-                    const debutDoms = (pat && pat.secteur && pat.doms_debut) ? pat.doms_debut : cleLundiActuel;
-                    if (pat) {
-                        pat.secteur = secteurChoisi;
-                        pat.ordre_secteur = maxOrdre;
-                        pat.doms_debut = debutDoms;
+                verrouSyncDoms = true;
+                try {
+                    for (const id of ids) {
+                        maxOrdre++;
+                        const pat = cataloguePatients.find(p => String(p.id) === String(id));
+                        // Conserve doms_debut uniquement si le patient était déjà actif sans retrait antérieur
+                        const garderAncienDebut = pat && pat.secteur && pat.doms_debut && (!pat.doms_fin || cleLundiActuel < pat.doms_fin);
+                        const debutDoms = garderAncienDebut ? pat.doms_debut : cleLundiActuel;
+
+                        if (pat) {
+                            pat.secteur = secteurChoisi;
+                            pat.ordre_secteur = maxOrdre;
+                            pat.doms_debut = debutDoms;
+                            pat.doms_fin = null;
+                        }
+                        await supabaseClient.from('catalogue_patients')
+                            .update({ secteur: secteurChoisi, ordre_secteur: maxOrdre, doms_debut: debutDoms, doms_fin: null })
+                            .eq('id', id);
                     }
-                    await supabaseClient.from('catalogue_patients')
-                        .update({ secteur: secteurChoisi, ordre_secteur: maxOrdre, doms_debut: debutDoms })
-                        .eq('id', id);
+                } finally {
+                    setTimeout(() => { verrouSyncDoms = false; }, 1000);
                 }
             }
             selectionAjoutSecteur.clear();
