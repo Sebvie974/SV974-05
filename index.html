@@ -1712,10 +1712,19 @@ const SUPABASE_URL = "https://fzlyucjfbjvbodqykihf.supabase.co";
             ouvrirModal('modal-gestion-tla');
         }
 
+        let timerSyncTla = null;
+
         async function changerStatutGestionTla(patientId, isChecked) {
-            // 1. On modifie l'interface INSTANTANÉMENT pour l'utilisateur
+            // 1. Verrouiller temporairement la synchro entrante pour éviter qu'elle n'annule le clic en cours
+            if (typeof verrouSyncDoms !== 'undefined') {
+                verrouSyncDoms = true;
+                if (timerSyncTla) clearTimeout(timerSyncTla);
+                timerSyncTla = setTimeout(() => { verrouSyncDoms = false; }, 2500);
+            }
+
+            // 2. Mise à jour immédiate en mémoire (fiche patient + plannings)
             const p = cataloguePatients.find(x => String(x.id) === String(patientId));
-            if(p) {
+            if (p) {
                 p.a_facturer_tla = isChecked;
                 if (!isChecked) {
                     p.tla_facture_par = null;
@@ -1723,7 +1732,6 @@ const SUPABASE_URL = "https://fzlyucjfbjvbodqykihf.supabase.co";
                 }
             }
 
-            // Mise à jour immédiate en mémoire des statuts TLA dans les plannings
             const newVal = isChecked ? 'dans_tla' : null;
             for (let dateCle in planningsParDate) {
                 planningsParDate[dateCle].forEach(r => {
@@ -1733,26 +1741,35 @@ const SUPABASE_URL = "https://fzlyucjfbjvbodqykihf.supabase.co";
                 });
             }
 
+            // 3. Rafraîchir l'affichage actif en conservant la position de défilement
             const modalTla = document.getElementById('modal-gestion-tla');
-            if (modalTla && modalTla.style.display === 'flex') filtrerGestionTla();
-            if (vueActuelle === 'doms') afficherFeuilleDoms();
+            if (modalTla && modalTla.style.display === 'flex' && typeof filtrerGestionTla === 'function') {
+                const zonesScroll = Array.from(modalTla.querySelectorAll('div')).filter(el => el.scrollTop > 0);
+                const positionsScroll = zonesScroll.map(el => ({ el, top: el.scrollTop }));
+                filtrerGestionTla();
+                positionsScroll.forEach(item => { item.el.scrollTop = item.top; });
+            }
 
-            if(!initialiserSupabase()) return;
+            if (vueActuelle === 'doms') {
+                afficherFeuilleDoms();
+            }
+
+            // 4. Envoi rapide en parallèle vers Supabase (sans rechargement complet bloquant)
+            if (!initialiserSupabase()) return;
             try {
-                // 2. On envoie l'information dans la fiche patient en arrière-plan
                 const majPatient = { a_facturer_tla: isChecked };
                 if (!isChecked) {
                     majPatient.tla_facture_par = null;
                     majPatient.tla_facture_le = null;
                 }
-                await supabaseClient.from('catalogue_patients').update(majPatient).eq('id', patientId);
-                
-                // 3. On répercute sur tous les plannings de ce patient (pour les kinés)
-                await supabaseClient.from('plannings_dates').update({ tla_statut: newVal }).eq('patient_id', patientId);
-                
-                // 4. On lance une synchronisation générale
-                chargerDonneesDepuisServeur();
-            } catch(e) { console.error(e); }
+
+                await Promise.all([
+                    supabaseClient.from('catalogue_patients').update(majPatient).eq('id', patientId),
+                    supabaseClient.from('plannings_dates').update({ tla_statut: newVal }).eq('patient_id', patientId)
+                ]);
+            } catch (e) {
+                console.error("Erreur mise à jour TLA :", e);
+            }
         }
         // NOUVEAU: PREMIERE SEANCE
         async function basculerPremiereSeance(idPlanif) {
@@ -3626,6 +3643,12 @@ doc.setTextColor(0, 0, 0); currentY += 6;
         }
 
         function afficherFeuilleDoms() {
+            // Mémoriser la position exacte du défilement avant mise à jour
+            const ancienWrapper = document.getElementById('doms-table-wrapper');
+            const scrollTopSauvegarde = ancienWrapper ? ancienWrapper.scrollTop : 0;
+            const scrollLeftSauvegarde = ancienWrapper ? ancienWrapper.scrollLeft : 0;
+            const windowScrollYSauvegarde = window.scrollY;
+
             const labelSem = document.getElementById('label-semaine-doms');
             if (labelSem && datesSemaineEnCours.length === 5) {
                 labelSem.innerText = `Sem. du ${datesSemaineEnCours[0].toLocaleDateString('fr-FR')} au ${datesSemaineEnCours[4].toLocaleDateString('fr-FR')}`;
@@ -3763,6 +3786,16 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                     </table>
                 </div>
             `;
+
+            // Restaurer la position exacte du défilement
+            const nouveauWrapper = document.getElementById('doms-table-wrapper');
+            if (nouveauWrapper) {
+                nouveauWrapper.scrollTop = scrollTopSauvegarde;
+                nouveauWrapper.scrollLeft = scrollLeftSauvegarde;
+            }
+            if (window.scrollY !== windowScrollYSauvegarde) {
+                window.scrollTo(window.scrollX, windowScrollYSauvegarde);
+            }
         }
 
         function selectionnerPinceauKine(nomKine) {
@@ -3775,13 +3808,39 @@ doc.setTextColor(0, 0, 0); currentY += 6;
                 alert("Cette séance est déjà pointée ou verrouillée dans le planning, elle ne peut pas être modifiée depuis la grille.");
                 return;
             }
+
+            if (!pinceauKineActif) {
+                const praticiens = listeUtilisateursComplets.filter(u => (u.role === 'kine' || u.role === 'remplacant') && u.actif !== false);
+                if (praticiens.length > 0) pinceauKineActif = praticiens[0].nom;
+            }
+
             const cle = `${patientId}_${cleDate}`;
             if (pinceauKineActif === 'GOMME' || grilleDomsBrouillon[cle] === pinceauKineActif) {
                 delete grilleDomsBrouillon[cle];
             } else {
                 grilleDomsBrouillon[cle] = pinceauKineActif;
             }
-            afficherFeuilleDoms();
+
+            // Mise à jour directe de la case cliquée sans recharger tout le tableau
+            const td = (typeof window !== 'undefined' && window.event) ? window.event.currentTarget : null;
+            if (td && td.classList && td.classList.contains('doms-day-cell')) {
+                const kineAttribue = grilleDomsBrouillon[cle];
+                const rdvReel = (planningsParDate[cleDate] || []).find(r => String(r.patientId) === String(patientId));
+                const iconeEtat = rdvReel ? (rdvReel.statut === 'vu' ? '✅' : (rdvReel.statut === 'non-vu' ? '❌' : (rdvReel.verrouille ? '🔒' : ''))) : '';
+
+                if (kineAttribue) {
+                    const col = getCouleurKine(kineAttribue);
+                    td.style.background = col.bg;
+                    td.style.color = col.text;
+                    td.textContent = `${getInitialesKine(kineAttribue)}${iconeEtat ? ' ' + iconeEtat : ''}`;
+                } else {
+                    td.style.background = '';
+                    td.style.color = '';
+                    td.textContent = '';
+                }
+            } else {
+                afficherFeuilleDoms();
+            }
         }
 
         function copierSemainePrecedenteDoms() {
